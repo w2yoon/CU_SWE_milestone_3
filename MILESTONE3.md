@@ -1,21 +1,25 @@
 # Milestone 3: agent improvements
 
-This PR adds two improvements to mini-swe-agent for the Slack-clone task: an `api-coverage` tool and
-working memory. Both live in the agent, so `/spec` stays empty. This file documents what changed, how to
-switch each improvement on or off, and what we saw in the first runs. It is not the final report.
+This PR adds three improvements to mini-swe-agent for the Slack-clone task: an `api-coverage` tool, working
+memory and a contract ledger. All live in the agent, so `/spec` stays empty. The final configuration has the
+tool and memory on and the ledger **off** (see "Ledger evaluation"). This file documents what changed, how to
+switch each improvement on or off, and what we saw in the runs. It is not the final report.
 
 ## Switches
 
-Both improvements are controlled by two flags in the `agent:` section of
+The improvements are controlled by three flags in the `agent:` section of
 `tasks/slack-clone-course/course-staff-files/final_task/agent_llm_config/mswea-openai-gpt-5.6-luna-no-reasoning.yaml`:
 
 | Flag | Turns on |
 | --- | --- |
 | `api_coverage_tool` | the `api-coverage` command and its prompt section |
 | `memory` | notes file, budget meter, context trimming, early-submit hold |
+| `contract_ledger` | the `contract-ledger` command, its prompt section, submit hold, gap notes |
 
-Both are `true` in this PR. With both `false`, the prompt is the original prompt, character for character,
-and the agent behaves exactly as before. The code is the same in every setting.
+`api_coverage_tool` and `memory` are `true` and `contract_ledger` is `false` in this PR. With all three
+`false`, the prompt is the original prompt, character for character, and the agent behaves exactly as before.
+The code is the same in every setting. With the current flags the rendered prompt is identical to the one on
+`main`.
 
 ## Improvement 1: `api-coverage` tool
 
@@ -56,6 +60,43 @@ Changes to the agent loop in `mini-swe-agent/src/minisweagent/agents/default.py`
 **Problem it targets:** in baseline runs the agent stopped after about 2 minutes and $0.09, with most of
 its time and budget unused.
 
+## Improvement 3: contract ledger (implemented and evaluated, off in the final configuration)
+
+A checklist of the `instruction.md` contract that the harness keeps and checks
+(`mini-swe-agent/src/minisweagent/tools/contract_ledger.py`, flag `contract_ledger`, default `false`).
+108 rules, one line each, rewritten by hand from `instruction.md` only (no app code).
+
+- `contract-ledger` lists the open rules. `contract-ledger check ID -- '<command>'` runs the command itself
+  and closes the rule only if the command (or the script file it runs) names the rule's subject and the real
+  output contains the expected token. Status codes (`403`, `409`, ...) must be on an output line that also
+  names the subject, so an unrelated `403` elsewhere in the output does not count. `skip ID <reason>` closes
+  a rule the agent chose not to build.
+- A submit while rules are open is held back, at most 2 times, only while less than 85% of the time and
+  budget is used. The hold shows the open count per area, one example rule per area, and the time and cost used.
+- When 40% and again when 60% of the time or budget is used (the larger of the two), the next prompt gets
+  one `<ledger>` note that names the areas in which no rule has been checked or skipped yet, with one rule
+  from each: "build it if it is missing, test it if it works". The note is stored in the trajectory
+  (`extra.ledger_gap_note`). Replayed on one earlier run (memory + ledger), it would have named slash
+  commands, mentions, WebSocket, IRC, the UI hooks and four small areas at 14 minutes / $1.21 (of $3). That
+  replay shows what the note would have said and when, not whether the agent would act on it.
+- `check` skips a line with a failure word (`absent`, `missing`, `fail`, `wrong`) and, for a rule that
+  does not expect an error status, a line that shows a 4xx/5xx status. At most 8 skips.
+- With the flag on, the `<memory>` meter also shows `ledger N/108 verified`.
+
+**Problem it targets:** 48 checks failed in all 7 valid runs. For several of them the agent never built the
+feature: `@channel`, `@here`, `reaction.*`, `message.updated/deleted` and `user.updated` appear
+in no command of any run, so those parts of the contract were never built. Permission errors (403) were
+rarely tested. Nothing in the loop walked the contract rule by rule.
+
+**What it does not do:** a closed rule means "exercised, and the expected token was printed". It does not
+prove the behaviour is right (ordering, pagination and mention contents are not checked). A replay of the 7
+old runs through the matcher still closed 47 rules that our M2 checks fail (pins ordering and paging,
+mention contents, dense `event_id`), so treat closure as weak evidence. The permission rules that used to
+close by coincidence (private pins 403, member listing invitations 403) now stay open.
+
+The ledger is evaluated in "Ledger evaluation" below. Result: no measurable gain on top of tool + memory, so
+it is switched off in the final configuration. The code and tests stay in the repo.
+
 ## First results
 
 8 runs on GPT 5.6 Luna, 2 per setting. Each final app was re-checked in a fresh container against 244
@@ -77,15 +118,48 @@ in `tasks/slack-clone-course/jobs/2026-11-22__*`.
 
 Total cost of the 8 runs: $7.62.
 
+## Ledger evaluation
+
+Same task, model (GPT 5.6 Luna), OpenAI platform, 50 min, $3 cap. Score = number of `PASS` lines when the final
+app is re-checked with our Milestone 2 checks (not the hidden Milestone 3 grader). Two runs per setting.
+
+| Setting | Run 1 | Run 2 | Mean | Cost |
+| --- | --- | --- | --- | --- |
+| Baseline | 91 | 108 | 99.5 | $0.09, $0.08 |
+| Tool only | 171 | 40 | 105.5 | $0.43, $0.23 |
+| Memory only | 211 | 175 | 193 | $2.06, $1.56 |
+| Tool + memory | 170 | 188 | 179 | $1.06, $2.10 |
+| Ledger only | 173 | 159 | 166 | $0.40, $1.65 |
+| All three | 192 | 144 | 168 | $1.76, $2.56 |
+
+One earlier pilot (memory + ledger, before the final tuning) scored 197 at $2.78. Scores in this table are
+not comparable with the "First results" table, which used a different re-check (244 rules).
+
+What this does and does not show:
+
+- Ledger only scores above Baseline, but those runs also ran longer, and the ledger's submit hold alone can
+  explain that. The runs cannot separate the effect of the checklist from the effect of the hold.
+- On top of tool + memory the ledger did not help: All three averages 168 against 179, and costs about 37%
+  more ($2.16 against $1.58 on average). The difference is smaller than the spread inside one setting
+  (tool only: 171 and 40), so it is not a measured loss either. With n=2 nothing here is significant.
+- A closed rule means "exercised, expected token printed", not "correct". The All runs closed 108/108 and 53/108
+  rules and scored 192 and 144, which is consistent with the ledger helping, but longer runs also close more
+  rules, so this is not evidence.
+- Every run used OpenAI; none hit a credit failure.
+
+Decision: leave `contract_ledger: false` in the final configuration, because there is no demonstrated gain
+over tool + memory and it adds cost and complexity. Turn it on by setting the flag to `true` in the yaml.
+
 ## Files changed
 
 - `mini-swe-agent/src/minisweagent/tools/__init__.py`, `tools/api_coverage.py` (new): the tool
-- `mini-swe-agent/pyproject.toml`: `api-coverage` console script
+- `mini-swe-agent/pyproject.toml`: `api-coverage` and `contract-ledger` console scripts
+- `mini-swe-agent/src/minisweagent/tools/contract_ledger.py`, `mini-swe-agent/tests/tools/` (new): the ledger and its tests
 - `mini-swe-agent/src/minisweagent/agents/default.py`: memory, and the switch for the tool
 - `mini-swe-agent/src/minisweagent/agents/interactive.py`: applies the hold in the harness's agent class
-- the luna yaml above: prompt sections and the two flags
+- the luna yaml above: prompt sections and the three flags (`contract_ledger` is `false`)
 - `milestone-3-specs/README.md` (new): says `/spec` holds no specs
-- `spec-copies/` and `tasks/slack-clone-course/jobs/2026-11-22__*`: the 8 runs
+- `spec-copies/` and `tasks/slack-clone-course/jobs/2026-11-22__*`: the first 8 runs (the ledger runs are not committed)
 
 ## How to run
 
