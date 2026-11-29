@@ -83,7 +83,10 @@ A checklist of the `instruction.md` contract that the harness keeps and checks
   does not expect an error status, a line that shows a 4xx/5xx status. At most 8 skips.
 - With the flag on, the `<memory>` meter also shows `ledger N/108 verified`.
 
-**Problem it targets:** 48 checks failed in all 7 valid runs. For several of them the agent never built the
+**Problem it targets:** 48 checks failed in all of 7 of the 8 first runs (46 if all 8 are counted).
+We left out `2026-11-22__16-30-41` (tool only, run 2, score 40) from the 7: it was submitted normally, but in
+our re-check 76 of its requests got no HTTP status (`000`, against 1 to 11 in every other run), so we could not
+tell app failures from re-check failures. For several of them the agent never built the
 feature: `@channel`, `@here`, `reaction.*`, `message.updated/deleted` and `user.updated` appear
 in no command of any run, so those parts of the contract were never built. Permission errors (403) were
 rarely tested. Nothing in the loop walked the contract rule by rule.
@@ -132,7 +135,10 @@ app is re-checked with our Milestone 2 checks (not the hidden Milestone 3 grader
 | Ledger only | 173 | 159 | 166 | $0.40, $1.65 |
 | All three | 192 | 144 | 168 | $1.76, $2.56 |
 
-One earlier pilot (memory + ledger, before the final tuning) scored 197 at $2.78. Scores in this table are
+Job folders (all in `tasks/slack-clone-course/jobs/`, 2026-11-29): ledger only run 1 `13-49-11`, run 2
+`14-27-03`; all three run 1 `13-57-15`, run 2 `14-43-42`. Two earlier pilots are included too: `03-30-42` (ledger
+only, before the failure-word filter and skip cap; 36 at $0.62) and `04-03-33` (memory + ledger, 197 at $2.78).
+The pilots ran on earlier versions of the ledger code and are not part of the table. Scores in this table are
 not comparable with the "First results" table, which used a different re-check (244 rules).
 
 What this does and does not show:
@@ -159,7 +165,7 @@ over tool + memory and it adds cost and complexity. Turn it on by setting the fl
 - `mini-swe-agent/src/minisweagent/agents/interactive.py`: applies the hold in the harness's agent class
 - the luna yaml above: prompt sections and the three flags (`contract_ledger` is `false`)
 - `milestone-3-specs/README.md` (new): says `/spec` holds no specs
-- `spec-copies/` and `tasks/slack-clone-course/jobs/2026-11-22__*`: the first 8 runs (the ledger runs are not committed)
+- `spec-copies/` and `tasks/slack-clone-course/jobs/2026-11-22__*` and `2026-11-29__*`: all runs (8 first runs, 4 ledger runs, 2 pilots)
 
 ## How to run
 

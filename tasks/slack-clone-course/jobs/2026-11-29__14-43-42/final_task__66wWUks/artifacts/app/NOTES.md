@@ -1,0 +1,11 @@
+Final verification:
+- api-coverage: 112/112 OK, 0 DOWN, 0 ERROR, 0 MISSING, 0 WRONG.
+- api-coverage --resilience: 116/116 OK, 38/38 behavior rules, including HTTP-node and Redis restart recovery.
+- All three HTTP nodes, Redis, and IRC gateway confirmed listening after resilience.
+- Auth/profile/workspaces/channels/messages/threads/reactions/pins/files/search/read state/groups/invitations/roles/archive/slash/mentions pass coverage.
+- WebSocket handshake, subscribe, resume, cross-node delivery, dense event IDs pass coverage.
+- IRC PASS/NICK/USER numerics, JOIN/NAMES, PRIVMSG both directions pass coverage.
+- UI pinned selectors, colors, modals, SPA hooks pass coverage; REST lifecycle independently tested for create/thread/edit/reaction/delete.
+- Owner archive -> 200, non-owner archive -> 403, archived message write -> 423.
+- Remaining work is ledger verification bookkeeping; no sampler failures remain.
+- Independent file lifecycle verified after final fix: upload 201, metadata 200, download 200 with Content-Disposition filename.
