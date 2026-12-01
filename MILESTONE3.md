@@ -135,10 +135,22 @@ app is re-checked with our Milestone 2 checks (not the hidden Milestone 3 grader
 | Ledger only | 173 | 159 | 166 | $0.40, $1.65 |
 | All three | 192 | 144 | 168 | $1.76, $2.56 |
 
-Job folders (all in `tasks/slack-clone-course/jobs/`, 2026-11-29): ledger only run 1 `13-49-11`, run 2
-`14-27-03`; all three run 1 `13-57-15`, run 2 `14-43-42`. Two earlier pilots are included too: `03-30-42` (ledger
-only, before the failure-word filter and skip cap; 36 at $0.62) and `04-03-33` (memory + ledger, 197 at $2.78).
-The pilots ran on earlier versions of the ledger code and are not part of the table. Scores in this table are
+Job folders and their `/spec` copies. The jobs are in `tasks/slack-clone-course/jobs/`. For these six runs `/spec`
+held `milestone-3-specs/README.md` (the "no specs" note, unchanged since the first PR), and each folder in
+`spec-copies/` has a copy of it. The 8 first runs (`2026-11-22__*`, folders `A-*`, `B-*`, `M-*`, `T-*`) had an
+empty `/spec`, so their `spec-copies/` folders hold only `.gitkeep`.
+
+| Run | Job folder | `spec-copies/` folder |
+| --- | --- | --- |
+| Ledger only, run 1 | `2026-11-29__13-49-11` | `ledger-only-1` |
+| Ledger only, run 2 | `2026-11-29__14-27-03` | `ledger-only-2` |
+| All three, run 1 | `2026-11-29__13-57-15` | `all-three-1` |
+| All three, run 2 | `2026-11-29__14-43-42` | `all-three-2` |
+| Pilot: ledger only (36 at $0.62) | `2026-11-29__03-30-42` | `pilot-ledger-only` |
+| Pilot: memory + ledger (197 at $2.78) | `2026-11-29__04-03-33` | `pilot-memory-ledger` |
+
+The pilots ran on earlier versions of the ledger code (before the failure-word filter and skip cap for the first,
+before the gap notes for the second) and are not part of the results table. Scores in this table are
 not comparable with the "First results" table, which used a different re-check (244 rules).
 
 What this does and does not show:
@@ -165,7 +177,7 @@ over tool + memory and it adds cost and complexity. Turn it on by setting the fl
 - `mini-swe-agent/src/minisweagent/agents/interactive.py`: applies the hold in the harness's agent class
 - the luna yaml above: prompt sections and the three flags (`contract_ledger` is `false`)
 - `milestone-3-specs/README.md` (new): says `/spec` holds no specs
-- `spec-copies/` and `tasks/slack-clone-course/jobs/2026-11-22__*` and `2026-11-29__*`: all runs (8 first runs, 4 ledger runs, 2 pilots)
+- `spec-copies/` and `tasks/slack-clone-course/jobs/2026-11-22__*` and `2026-11-29__*`: all runs (8 first runs, 4 ledger runs, 2 pilots) and the `/spec` copy of each
 
 ## How to run
 
