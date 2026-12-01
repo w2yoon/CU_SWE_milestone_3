@@ -92,6 +92,7 @@ mini-swe-agent = "minisweagent.run.mini:app"
 mini-extra = "minisweagent.run.utilities.mini_extra:main"
 mini-e= "minisweagent.run.utilities.mini_extra:main"
 api-coverage = "minisweagent.tools.api_coverage:main"
+contract-ledger = "minisweagent.tools.contract_ledger:main"
 
 [tool.setuptools]
 include-package-data = true

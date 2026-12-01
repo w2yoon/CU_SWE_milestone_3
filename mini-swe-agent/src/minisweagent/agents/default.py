@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from minisweagent import Environment, Model, __version__
 from minisweagent.exceptions import FormatError, InterruptAgentFlow, LimitsExceeded, TimeExceeded
+from minisweagent.tools.contract_ledger import open_by_area, open_rules, summary, untouched_areas
 from minisweagent.utils.serialize import recursive_merge
 
 
@@ -57,6 +58,16 @@ class AgentConfig(BaseModel):
     """With memory on, a submit is held back while both time and cost used are below this fraction..."""
     memory_max_holds: int = 3
     """...up to this many times per run."""
+    contract_ledger: bool = False
+    """Enable the `contract-ledger` command (minisweagent/tools/contract_ledger.py) and hold back a submit
+    while contract rules are still open."""
+    ledger_max_holds: int = 2
+    ledger_hold_until: float = 0.85
+    """A submit is held back for open ledger rules only while less than this fraction of the time and
+    budget is used, up to `ledger_max_holds` times per run."""
+    ledger_gap_at: list[float] = [0.4, 0.6]
+    """With the ledger on, when this fraction of the time or budget is used (the larger of the two), the next prompt gets
+    one note naming the areas in which no rule has been checked yet."""
 
 
 class DefaultAgent:
@@ -72,10 +83,12 @@ class DefaultAgent:
         self.n_calls = 0
         self.n_consecutive_format_errors = 0
         self._start_time = time.time()
-        if self.config.api_coverage_tool:
-            env_vars = getattr(getattr(self.env, "config", None), "env", None)
-            if isinstance(env_vars, dict):
+        env_vars = getattr(getattr(self.env, "config", None), "env", None)
+        if isinstance(env_vars, dict):
+            if self.config.api_coverage_tool:
                 env_vars |= {"MSWEA_API_COVERAGE": "1", "MSWEA_SILENT_STARTUP": "1"}
+            if self.config.contract_ledger:
+                env_vars |= {"MSWEA_CONTRACT_LEDGER": "1", "MSWEA_SILENT_STARTUP": "1"}
 
     def get_template_vars(self, **kwargs) -> dict:
         return recursive_merge(
@@ -200,7 +213,11 @@ class DefaultAgent:
                 }
             )
         self.n_calls += 1
-        message = self.model.query(self.prompt_messages() if self.config.memory else self.messages)
+        messages = self.prompt_messages() if self.config.memory else self.messages
+        if nudge := self.ledger_gap_note():
+            messages = messages[:-1] + [messages[-1] | {"content": f"{messages[-1]['content']}\n{nudge}"}]
+            self.messages[-1].setdefault("extra", {})["ledger_gap_note"] = nudge
+        message = self.model.query(messages)
         self.cost += message.get("extra", {}).get("cost", 0.0)
         self.add_messages(message)
         return message
@@ -229,13 +246,65 @@ class DefaultAgent:
             print(f"[memory] {block.splitlines()[1]} | notes {len(block)} chars | {n_trim} old steps trimmed", flush=True)
         return head + out
 
+    def ledger_gap_note(self) -> str:
+        """One note per threshold in `ledger_gap_at`: the contract areas with no rule checked yet; empty otherwise."""
+        cfg = self.config
+        sent = getattr(self, "_ledger_gap_sent", 0)
+        if not cfg.contract_ledger or sent >= len(cfg.ledger_gap_at) or not isinstance(self.messages[-1].get("content"), str):
+            return ""
+        used = max(
+            (time.time() - self._start_time) / cfg.memory_time_budget_seconds,
+            self.cost / cfg.cost_limit if cfg.cost_limit else 0,
+        )
+        if used < cfg.ledger_gap_at[sent]:
+            return ""
+        self._ledger_gap_sent = sent + 1
+        if not (gaps := untouched_areas()):
+            return ""
+        listing = "\n".join(f"{rule_id} {text}" for rule_id, text in gaps)
+        return (
+            f"<ledger>{int(used * 100)}% of your time or budget is used and no rule was checked yet in {len(gaps)} contract areas. "
+            f"If the feature is missing, build it now; if it already works, test it with one batched script and "
+            f"`contract-ledger check ID,ID -- 'python3 /tmp/t.py'`. One open rule from each of these areas:\n{listing}</ledger>"
+        )
+
     def hold_early_submit(self, message: dict) -> list[dict] | None:
         """With memory on, hold back the first submit that comes early; returns the observation messages if held."""
-        if not (self.config.memory and any(self._is_early_submit(a) for a in message.get("extra", {}).get("actions", []))):
+        actions = message.get("extra", {}).get("actions", [])
+        if self.config.memory and any(self._is_early_submit(a) for a in actions):
+            self._submit_holds = getattr(self, "_submit_holds", 0) + 1
+            text = self._hold_message()
+        elif self.config.contract_ledger and any(self._is_ledger_submit(a) for a in actions):
+            self._ledger_holds = getattr(self, "_ledger_holds", 0) + 1
+            text = self._ledger_hold_message()
+        else:
             return None
-        self._submit_holds = getattr(self, "_submit_holds", 0) + 1
-        outputs = [{"output": self._hold_message(), "returncode": 1, "exception_info": ""}]
+        outputs = [{"output": text, "returncode": 1, "exception_info": ""}]
         return self.add_messages(*self.model.format_observation_messages(message, outputs, self.get_template_vars()))
+
+    def _is_ledger_submit(self, action: dict) -> bool:
+        cfg = self.config
+        return (
+            "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT" in action.get("command", "")
+            and getattr(self, "_ledger_holds", 0) < cfg.ledger_max_holds
+            and bool(open_rules())
+            and time.time() - self._start_time < cfg.ledger_hold_until * cfg.memory_time_budget_seconds
+            and (not cfg.cost_limit or self.cost < cfg.ledger_hold_until * cfg.cost_limit)
+        )
+
+    def _ledger_hold_message(self) -> str:
+        counts, examples = open_by_area()
+        listing = "\n".join(f"OPEN {rule_id} {text}" for rule_id, text in examples)
+        return (
+            f"Submission held back ({self._ledger_holds} of {self.config.ledger_max_holds}) by the contract ledger: {summary()}. "
+            f"You have used {int(time.time() - self._start_time) // 60} of {self.config.memory_time_budget_seconds // 60} minutes and ${self.cost:.2f}. "
+            f"Nothing was submitted. Open rules per area: {', '.join(f'{a} {n}' for a, n in counts.items())}. "
+            f"Examples (run `contract-ledger` for all of them):\n{listing}\n"
+            "For each open rule: if the feature is missing, build it; then close the rule with "
+            "`contract-ledger check ID -- <command that exercises it>` (the harness runs the command and checks its output). "
+            "Use `contract-ledger skip ID <reason>` only for a rule you decided not to build, and say why. Start with the areas "
+            "that have the most open rules. You may submit again after this."
+        )
 
     def _is_early_submit(self, action: dict) -> bool:
         cfg = self.config
@@ -270,7 +339,8 @@ class DefaultAgent:
             notes = notes[: cfg.memory_notes_max_chars] + f"\n[... notes cut at {cfg.memory_notes_max_chars} chars: shorten {path}]"
         elapsed = int(time.time() - self._start_time) // 60
         cost = f"${self.cost:.2f} of ${cfg.cost_limit:.2f}" if cfg.cost_limit else f"${self.cost:.2f}"
-        return (f"<memory>\nstep {self.n_calls} | {elapsed} of {cfg.memory_time_budget_seconds // 60} min used | cost {cost}\n"
+        ledger = f" | {summary()}" if cfg.contract_ledger else ""
+        return (f"<memory>\nstep {self.n_calls} | {elapsed} of {cfg.memory_time_budget_seconds // 60} min used | cost {cost}{ledger}\n"
                 f"your notes ({path}):\n{notes}\n</memory>")
 
     def execute_actions(self, message: dict) -> list[dict]:
