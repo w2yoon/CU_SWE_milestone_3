@@ -1,53 +1,312 @@
 # Milestone 3 report
 
-- Name(s):
-- UNI(s):
+- Name(s): Jiahao Chen Zhou, Seoyoon Jeong
+- UNI(s): jc6980, <teammate UNI>
 
 ## 1. Implementation
 
-### Improvement 1
+All improvements are built into the agent (`mini-swe-agent/`) and described in the agent's prompt
+(`agent_llm_config/mswea-openai-gpt-5.6-luna-no-reasoning.yaml`). None of them puts specs in `/spec`. Each
+improvement is switched on by one flag in the `agent:` section of that yaml (`api_coverage_tool`, `memory`,
+`contract_ledger`), and its prompt text sits inside a Jinja `{% if %}` block. With every flag off, the
+rendered prompt is the original prompt, character for character, and the agent code behaves exactly as
+before. Only the flags change between settings.
 
-- **What it is:**
-- **Why/how it is new:**
+Our final setup ("All improvements") is Improvements 1 and 2: `api_coverage_tool: true`, `memory: true`,
+`contract_ledger: false`. We also built and ran a third improvement, the contract ledger. It did not add
+anything on top of Improvements 1 and 2 (see Analysis), so it is off in the final setup. Its code and tests
+stay in the repo.
 
-### Improvement 2
+### Improvement 1: `api-coverage`, a contract-coverage tool
 
-- **What it is:**
-- **Why/how it is new:**
+- **What it is:** a new command built into the agent,
+  `mini-swe-agent/src/minisweagent/tools/api_coverage.py`. It is registered as a console script in
+  `mini-swe-agent/pyproject.toml`, so it is on the agent's `PATH` inside the container. The agent code turns
+  it on for the run (`DefaultAgent.__init__` sets `MSWEA_API_COVERAGE=1` when `api_coverage_tool` is true),
+  and the prompt describes it. In under 30 seconds it drives the running cluster on `127.0.0.1`:
+  - **Routes (81 probes):** one request per route of the `instruction.md` API contract, checking the status
+    code and the top-level envelope key. It also checks health and `node_id` on all three nodes, Redis on
+    `:6379`, `/app/start.sh`, WebSocket bad-token rejection, subscribe and cross-node `message.created`,
+    IRC registration (`001`–`005`, `422`), `JOIN`, `421` and `464`, and the pinned `data-testid`, DOM ids
+    and `data-button-role` attributes in the HTML served at `/`.
+  - **Behaviour rules (35 probes):** one short sequence per key rule: role permissions (guest, member,
+    admin, owner), validation `400`s, cursor pagination across nodes, edit/delete rules, idempotent
+    reactions, mentions, read-state counts, search scoping, slash commands, the 10 MiB limit, file
+    ownership, dense `event_id` across nodes, `resume` replay, and the IRC↔web bridge in both directions.
+  - **`--resilience` (4 more rules):** SIGKILLs the process that owns `:8001`, then `redis-server` (found by
+    port, never by name). It checks that the other nodes keep answering and that `/app/start.sh` respawns
+    both.
+
+  It prints one summary line (`routes: x/81 OK | behaviour rules: y/35 OK`), a per-area score, and one line
+  per probe that is `DOWN`, `ERROR` (5xx), `MISSING` (route not served), `WRONG` or `SKIPPED`. The tool is
+  written from `instruction.md` only. It is not the Milestone 2 check suite, and it contains no app code.
+- **Why/how it is new:** with an empty `/spec`, the agent has only the contract in `instruction.md` and no
+  way to see which parts of it are still unbuilt. Our Milestone 2 checks were per-component rule scripts
+  written next to our specs and handed to the agent in `/spec`. This is a different mechanism: a tool that
+  ships inside the agent, works with no spec, and maps coverage of the whole contract in one call. Milestones
+  0 to 2 had no agent-side tool of any kind.
+
+### Improvement 2: working memory, with a budget meter, context trimming and an early-submit hold
+
+- **What it is:** agent-loop changes in `mini-swe-agent/src/minisweagent/agents/default.py`
+  (`prompt_messages`, `memory_block`, `hold_early_submit`), plus one line in `interactive.py` so the hold
+  also applies to the agent class that the harness uses. When `memory` is true:
+  1. **Notes file.** The prompt asks the agent to keep `/app/NOTES.md` (plan, what is done and verified,
+     what fails, facts it will need later). After every command, the agent code appends a `<memory>` block
+     to the newest observation, with the step number, minutes used of 50, cost so far of $3, and the current
+     content of `/app/NOTES.md` (capped at 3,000 characters).
+  2. **Context trimming.** Every model call resends the whole history. The prompt sent to the model keeps
+     the newest 8 steps in full and cuts older messages to their first and last 300 characters. The saved
+     trajectory keeps everything. Trimming happens in blocks of 10 steps, so the start of the prompt stays
+     the same between blocks.
+  3. **Early-submit hold.** If the agent submits while it has used less than 60% of both the time and the
+     budget, the submit is not executed, up to 3 times per run. The agent is told how much time and budget
+     it has used, and asked to compare the contract with its notes and test what is still untested.
+- **Why/how it is new:** in our baseline runs the agent stopped after about 2 minutes and $0.09, with most
+  of its 50 minutes and $3 unused. It cannot see its time or cost, and it has no record of what it has
+  verified, so "the cluster boots" looks like "done". The notes and meter give it that record and a sense of
+  budget, trimming keeps the cost per step flat so a longer run stays within $3, and the hold turns an early
+  "done" into a check against the notes. In Milestone 2 we only gave the agent static written advice in
+  `/spec/README.md`. Nothing tracked its progress or managed its context during the run.
+
+### Improvement 3 (built and tested, not in the final setup): contract ledger
+
+- **What it is:** `mini-swe-agent/src/minisweagent/tools/contract_ledger.py` (console script
+  `contract-ledger`, tests in `mini-swe-agent/tests/tools/`), plus agent-loop hooks in `default.py`. It holds
+  108 one-line rules rewritten by hand from `instruction.md`. `contract-ledger` lists the open rules.
+  `contract-ledger check ID -- '<command>'` runs the command itself and closes the rule only if the command
+  (or the script it runs) names the rule's subject and the real output shows the expected token, for
+  example a status code on a line that names the thing tested. `skip ID <reason>` closes at most 8 rules the
+  agent chose not to build. A submit while rules are open is held back up to 2 times (only while less than
+  85% of the time and budget is used), and at 40% and 60% of the time or budget the next prompt names the
+  contract areas in which no rule has been checked yet.
+- **Why/how it is new:** in our first 8 runs, whole parts of the contract (`@channel`, `@here`,
+  `reaction.*`, `message.updated/deleted`, `user.updated`) appear in no command of any run, so they were
+  never built. The tool (Improvement 1) samples the contract, and memory (Improvement 2) leaves the plan to
+  the agent. The ledger is a full rule-by-rule checklist whose items can only be closed by evidence the
+  harness itself checks. Nothing like it existed in Milestones 0 to 2.
 
 ## 2. Experiments
 
+**Settings.** Every run used GPT 5.6 Luna, the course's $3 cap and 50 minutes. The only difference between
+settings is the flags, which each run's trajectory records under `info.config.agent`. The 8 runs of
+Nov 22 (Baseline, Improvement 1 only, Improvement 2 only, All improvements) used the same frozen agent code.
+The ledger runs of Nov 29 used the final code, which adds the ledger behind its flag. With the ledger off,
+that code renders the same prompt and takes the same code paths as the Nov 22 code.
+
+`/spec` was empty in the Nov 22 runs (their `spec-copies/` folders hold only `.gitkeep`). In the Nov 29
+runs, `/spec` held only `milestone-3-specs/README.md`, a short note that `/spec` has no specs, that the
+agent should follow `instruction.md` and the harness tools, and that it must not edit `/spec`
+(`spec-copies/ledger-only-*`, `all-three-*`, `pilot-*`).
+
+**Checks.** After each run, the agent's final `artifacts/app/` was copied into a fresh container built
+from the course image, `/app/start.sh` was started, and we ran:
+- the 4 Milestone 0 boot conditions
+- our Milestone 2 checks in `verbose` mode for components A to E (A 64, B 54, C 49, D 22 and E 51 rules)
+- the Milestone 2 regression suite
+
+Each group ran in its own container. "Check results" counts passed rules out of 244 (boot + A to E).
+"Ran checks" counts the agent's own checks: `api-coverage` commands (`--resilience` in brackets) and
+`contract-ledger check` commands. Baseline and memory-only runs had no checks of their own.
+
 | Setting | Repeat | Job folder | Check results | Cost | Ran checks (times) | Submitted with failures? | Problems |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Baseline | 1 | | | | | | |
-| Baseline | 2 | | | | | | |
-| Improvement 1 only | 1 | | | | | | |
-| Improvement 1 only | 2 | | | | | | |
-| Improvement 2 only | 1 | | | | | | |
-| Improvement 2 only | 2 | | | | | | |
-| All improvements | 1 | | | | | | |
-| All improvements | 2 | | | | | | |
+| Baseline | 1 | `2026-11-22__15-49-41` | boot 4/4, A 24/64, B 12/54, C 9/49, D 2/22, E 3/51: **54/244** | $0.09 | 0 | yes | submitted on its own after 20 steps (2.5 min); WebSocket rejects real tokens too, so every event check fails |
+| Baseline | 2 | `2026-11-22__16-45-02` | boot 4/4, A 28/64, B 17/54, C 10/49, D 4/22, E 7/51: **70/244** | $0.08 | 0 | yes | submitted on its own after 16 steps (1.8 min); same WebSocket failure |
+| Improvement 1 only (tool) | 1 | `2026-11-22__15-57-21` | boot 3/4, A 11/64, B 31/54, C 24/49, D 10/22, E 16/51: **95/244** | $0.43 | 9 (1) | yes (its last `api-coverage` showed 10 failing probes) | the whole app is one process, so killing `:8001` took all nodes down; `--resilience` hit the 30 s command limit; the agent restarted the app and submitted at 7.4 min |
+| Improvement 1 only (tool) | 2 | `2026-11-22__16-30-41` | boot 3/4, A 16/64, B 2/54, C 1/49, D 1/22, E 5/51: **28/244** | $0.23 | 8 | yes (its last `api-coverage` showed login and `me` as `DOWN`) | the server hung under back-to-back requests; the agent could not reproduce it with single requests and submitted at 6.5 min; in the re-check most logins got no answer |
+| Improvement 2 only (memory) | 1 | `2026-11-22__16-09-31` | boot 4/4, A 50/64, B 27/54, C 29/49, D 14/22, E 21/51: **145/244** | $1.56 | 0 | yes | held 3 times (steps 13, 127, 147); the fourth submit went through at 15 min |
+| Improvement 2 only (memory) | 2 | `2026-11-22__16-07-36` | boot 4/4, A 55/64, B 32/54, C 24/49, D 20/22, E 21/51: **156/244** | $2.06 | 0 | yes | held once (step 51); later submits came after 60% of the budget was used, so they went through at 19 min |
+| All improvements | 1 | `2026-11-22__16-28-38` | boot 4/4, A 48/64, B 31/54, C 23/49, D 18/22, E 22/51: **146/244** | $2.10 | 43 (9) | yes (its last `api-coverage` was clean, 116/116) | held twice (steps 87, 166); longest run, 30 min and 197 steps |
+| All improvements | 2 | `2026-11-22__15-51-50` | boot 4/4, A 45/64, B 21/54, C 24/49, D 17/22, E 23/51: **134/244** | $1.06 | 24 (5) | yes (2 failing probes: cross-node WebSocket, IRC bridge) | held 3 times (steps 62, 108, 119); submitted at 12 min |
+| Improvement 3 only (ledger) | 1 | `2026-11-29__13-49-11` | boot 4/4, A 50/64, B 32/54, C 31/49, D 13/22, E 12/51: **142/244** | $0.40 | 18 ledger | yes (60 of 108 rules open) | held twice by the ledger (2 and 3 min); the third submit went through at 6 min |
+| Improvement 3 only (ledger) | 2 | `2026-11-29__14-27-03` | boot 4/4, A 39/64, B 18/54, C 25/49, D 16/22, E 14/51: **116/244** | $1.65 | 10 ledger | yes (86 of 108 rules open) | held twice by the ledger (12 and 14 min); submitted at 15 min |
+| All three (tool + memory + ledger) | 1 | `2026-11-29__13-57-15` | boot 4/4, A 41/64, B 35/54, C 23/49, D 22/22, E 27/51: **152/244** | $1.76 | 35 (11) + 15 ledger | yes (its own checks were clean: `api-coverage` 116/116, ledger 108/108) | held 3 times by memory and once by the ledger; closed 108/108 rules; submitted at 27 min |
+| All three (tool + memory + ledger) | 2 | `2026-11-29__14-43-42` | boot 4/4, A 43/64, B 14/54, C 14/49, D 6/22, E 18/51: **99/244** | $2.56 | 34 (6) + 32 ledger | yes (55 of 108 rules open; last `api-coverage` 1 failing rule) | held twice by memory and twice by the ledger; submitted at 29 min |
+| Pilot: ledger only (earlier ledger code) | – | `2026-11-29__03-30-42` | boot 4/4, A 30/64, B 14/54, C 1/49, D 1/22, E 3/51: **53/244** | $0.62 | 4 ledger | yes (75 of 108 rules open) | pilot before the failure-word filter and skip cap; 20 rules skipped; not used in the analysis |
+| Pilot: memory + ledger (earlier ledger code) | – | `2026-11-29__04-03-33` | boot 4/4, A 47/64, B 25/54, C 2/49, D 2/22, E 3/51: **83/244** | $2.78 | 14 ledger | yes (63 of 108 rules open) | pilot before the gap notes; not used in the analysis |
+
+Every run ended with the agent's own `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` (exit status `Submitted`).
+None was stopped by the cost or time limit. In every run, the browser sign-up flow did not log the user in, so E.5 (UI flows) scored 0/8 and E.6 at most 1/9. Total cost: $7.62 for the 8 Nov 22 runs, $6.37 for the
+4 ledger runs and $3.40 for the 2 pilots.
 
 ## 3. Analysis
 
-For each answer, name the runs you compared and give a results table.
+Per setting (rules passed out of 244, mean of the 2 repeats):
 
-### Improvement 1
+| Setting | Repeat 1 | Repeat 2 | Mean | Mean cost | Mean steps | Mean minutes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Baseline | 54 | 70 | 62 | $0.09 | 18 | 2.2 |
+| Improvement 1 only (tool) | 95 | 28 | 61.5 | $0.33 | 45 | 7.0 |
+| Improvement 2 only (memory) | 145 | 156 | 150.5 | $1.81 | 172 | 17.2 |
+| All improvements (tool + memory) | 146 | 134 | 140 | $1.58 | 161 | 21.2 |
+| Improvement 3 only (ledger) | 142 | 116 | 129 | $1.03 | 80 | 10.4 |
+| All three | 152 | 99 | 125.5 | $2.16 | 188 | 27.7 |
 
-1. **Does it help?**
-2. **Did the agent use it?**
-3. **Why or why not?**
+### Improvement 1: `api-coverage`
 
-### Improvement 2
+1. **Does it help?** Not reliably. Runs compared: Baseline 1–2 against Tool 1–2. The mean is the same as
+   the baseline (61.5 against 62), but the repeats split. Tool 1 passed 95 rules and beat both baselines in
+   B, C, D and E. Tool 2 passed only 28, below both baselines.
 
-1. **Does it help?**
-2. **Did the agent use it?**
-3. **Why or why not?**
+   | Component | Baseline 1 / 2 | Tool 1 / 2 |
+   | --- | --- | --- |
+   | A | 24 / 28 | 11 / 16 |
+   | B | 12 / 17 | 31 / 2 |
+   | C | 9 / 10 | 24 / 1 |
+   | D | 2 / 4 | 10 / 1 |
+   | E | 3 / 7 | 16 / 5 |
+
+2. **Did the agent use it?** Yes, as soon as the cluster was up. Tool 1 ran it 9 times in 50 steps and Tool
+   2 ran it 8 times in 40. Both runs then changed the routes it listed. In Tool 1, for example, the agent
+   wrote "The implementation has no DOWN, ERROR, or MISSING probes; the remaining failures are limited to
+   IRC and a few advanced behavioral rules" before it ran `--resilience`.
+3. **Why or why not?** The tool shows what is missing, but it does not make the agent keep working. Both
+   tool-only runs submitted at 7 minutes or less, with $2.57 or more left, while their own last report
+   still listed failing probes. In Tool 2 the probes for login and `me` were `DOWN`. The agent re-tested
+   them one request at a time, saw them pass, wrote "the server behavior is sound", and submitted. The tool
+   was right: the server hung under back-to-back requests, and the re-check failed on exactly that. So the
+   repeats differ because of the app each run happened to write. Tool 1 also exposed a limit of the tool:
+   its app ran all ports in one process, so `--resilience` killed the whole cluster and went over the
+   30-second command limit. A timeout was the agent's only signal, and the re-check then failed boot
+   condition 4 on the same issue.
+
+### Improvement 2: working memory
+
+1. **Does it help?** Yes, clearly and consistently. Runs compared: Baseline 1–2 against Memory 1–2. Both
+   memory runs (145 and 156) passed more than twice as many rules as the better baseline (70). They gained
+   in every component, and the two repeats are within 11 rules of each other. The regression suite went
+   from 87 and 73 broken (baseline) to 41 and 31.
+
+   | Component | Baseline 1 / 2 | Memory 1 / 2 |
+   | --- | --- | --- |
+   | A | 24 / 28 | 50 / 55 |
+   | B | 12 / 17 | 27 / 32 |
+   | C | 9 / 10 | 29 / 24 |
+   | D | 2 / 4 | 14 / 20 |
+   | E | 3 / 7 | 21 / 21 |
+   | regression (broken) | 87 / 73 | 41 / 31 |
+
+2. **Did the agent use it?** Yes, all three parts.
+   - **Notes:** both runs created `/app/NOTES.md` at step 2 and rewrote it 10 and 16 times. The final notes
+     are in each run's `artifacts/app/NOTES.md`. Memory 2's notes list the file layout, how `start.sh`
+     supervises the workers, and 10 "Verified …" lines, one per contract area.
+   - **Meter:** a `<memory>` block was shown after every command (152 and 189 times), and its line is in the
+     transcript as `[memory] step N | m of 50 min used | cost $x of $3.00`.
+   - **Hold:** it fired 3 times in Memory 1 (at 1, 10 and 14 minutes) and once in Memory 2 (at 4 minutes).
+     After the first hold, Memory 1 ran 140 more steps and Memory 2 ran 139.
+   - **Trimming:** the prompt stopped growing at about 45,000 tokens. Summed over the run, trimming halved the
+     input sent: Memory 1 sent 6.6M input tokens against an estimated 13.4M untrimmed, Memory 2 sent 8.8M
+     against 18.4M (estimated from the full transcript at the measured 3.75 characters per token, which is
+     within 6% for the untrimmed Tool 1 run).
+3. **Why?** The baseline's problem is stopping, not ability. Both baselines declared success after 16 to
+   20 steps, once health and a few routes answered. The hold fired at 1 and 4 minutes, at exactly that
+   point, and the notes then gave the agent a list to work through. Trimming is what made the longer runs
+   affordable: without it, Memory 2's input alone would have cost about $4.05, so it would have hit the $3
+   cap with no submit. The limit of this improvement is quality. The agent verified its own work with
+   `curl`, so behaviour it never tested, like the browser sign-up (E.5 0/8), stayed broken.
+
+### Improvement 3: contract ledger
+
+1. **Does it help?** On its own, yes. Runs compared: Baseline 1–2 against Ledger 1–2. Both ledger-only runs (142 and
+   116) passed far more rules than both baselines (54 and 70), in every component, and the regression suite
+   went from 87 and 73 broken to 36 and 61. They are also far above tool only (95 and 28), although the
+   ledger-only runs were about as short (6 and 15 minutes against 7 and 6.5). The repeats are 26 rules apart.
+
+   | Component | Baseline 1 / 2 | Tool 1 / 2 | Ledger 1 / 2 |
+   | --- | --- | --- | --- |
+   | A | 24 / 28 | 11 / 16 | 50 / 39 |
+   | B | 12 / 17 | 31 / 2 | 32 / 18 |
+   | C | 9 / 10 | 24 / 1 | 31 / 25 |
+   | D | 2 / 4 | 10 / 1 | 13 / 16 |
+   | E | 3 / 7 | 16 / 5 | 12 / 14 |
+   | Total | 54 / 70 | 95 / 28 | 142 / 116 |
+2. **Did the agent use it?** Yes. The ledger-only runs ran `contract-ledger check` 18 and 10 times and
+   closed 48 and 22 rules; the All-three runs ran it 15 and 32 times and closed 108 and 53 rules. The ledger
+   held a submit in every run (2, 2, 1 and 2 times), and the gap note (areas with no rule checked yet) fired
+   in 3 of the 4 runs.
+3. **Why or why not?** The ledger does two things the tool does not: it names every rule of the contract, and
+   it refuses the first submits while rules are open. Ledger 1 shows both. The baseline-style "done" came at
+   2 minutes, was held, came again at 3 minutes, was held again, and the agent then worked through open
+   rules (18 `check` calls) before it submitted at 6 minutes with $0.40 spent and 142 rules passing, close to
+   memory only at a quarter of the cost. Because the hold and the checklist always come together, our runs
+   cannot say how much of the gain each part gives. A closed rule is weak evidence: it means the rule was
+   exercised and the expected token was printed, not that the behaviour is right. All three 1 closed all
+   108 rules and still passed only 152/244 in our re-check. Like the tool, it also did not fix the browser
+   UI (E.5 0/8 in every run). The two pilots on earlier ledger code (53 and 83) are not used here: the first
+   let the agent skip 20 rules, and both came before the final matching rules.
 
 ### Do the improvements work well together?
 
+**Tool + memory (our final setup).** Not better than memory alone. Runs compared: All 1–2 against Memory
+1–2 and Tool 1–2. All improvements (146 and 134, mean 140) is far above the baseline and tool only, but
+slightly below memory only (mean 150.5). The repeats overlap (All 1 at 146 beats Memory 1 at 145), so two
+repeats cannot separate the two settings.
+
+| Component | Memory 1 / 2 | All 1 / 2 | Tool 1 / 2 |
+| --- | --- | --- | --- |
+| A | 50 / 55 | 48 / 45 | 11 / 16 |
+| B | 27 / 32 | 31 / 21 | 31 / 2 |
+| C | 29 / 24 | 23 / 24 | 24 / 1 |
+| D | 14 / 20 | 18 / 17 | 10 / 1 |
+| E | 21 / 21 | 22 / 23 | 16 / 5 |
+| Total | 145 / 156 | 146 / 134 | 95 / 28 |
+
+The two combine as expected on behaviour. Memory keeps the agent working (All 1 ran 30 minutes and 197
+steps), and the agent then uses the tool far more: 43 and 24 runs, against 9 and 8 alone. All 1 ended with
+a clean report (116/116). But the tool's probes are a subset of what our re-check tests, so "116/116" still
+meant only 146/244 in the re-check: more tool calls did not turn into more passed rules. Memory carries the
+gain, and the tool's value depends on the agent not treating a clean report as done.
+
+**Adding the ledger.** No. Runs compared: All three 1–2 against All improvements 1–2 (tool + memory). All three
+scored 152 and 99 (mean 125.5) against 146 and 134 (mean 140), and cost about 37% more ($2.16 against $1.58
+on average). All three 1 is our best run of all (152, the only run with D 22/22), but All three 2 is our
+lowest non-pilot run that had memory (99, B 14/54 and D 6/22), so the spread inside the setting (53 rules) is larger
+than the difference between the settings. In All three 2 the agent spent 66 of its 209 steps on its own
+checks (34 `api-coverage`, 32 `contract-ledger check`), and the ledger held its submit twice more on top of
+memory's two holds. With two repeats we see no gain from adding the ledger, and a clear rise in cost, so it
+is off in our final setup.
+
+| Component | All improvements 1 / 2 | All three 1 / 2 | Ledger only 1 / 2 |
+| --- | --- | --- | --- |
+| A | 48 / 45 | 41 / 43 | 50 / 39 |
+| B | 31 / 21 | 35 / 14 | 32 / 18 |
+| C | 23 / 24 | 23 / 14 | 31 / 25 |
+| D | 18 / 17 | 22 / 6 | 13 / 16 |
+| E | 22 / 23 | 27 / 18 | 12 / 14 |
+| Total | 146 / 134 | 152 / 99 | 142 / 116 |
+| regression (broken) | 39 / 52 | 42 / 61 | 36 / 61 |
+
 ## 4. Replay instructions
 
-- **Files changed or added:**
-- **Setup steps:**
-- **Commands:**
+- **Files changed or added** (everything is inside the repo):
+  - `mini-swe-agent/src/minisweagent/tools/__init__.py` (new)
+  - `mini-swe-agent/src/minisweagent/tools/api_coverage.py` (new: Improvement 1)
+  - `mini-swe-agent/src/minisweagent/tools/contract_ledger.py` and `mini-swe-agent/tests/tools/` (new:
+    Improvement 3, off in the final setup)
+  - `mini-swe-agent/pyproject.toml` (adds the `api-coverage` and `contract-ledger` console scripts)
+  - `mini-swe-agent/src/minisweagent/agents/default.py` (Improvement 2, the switches for Improvements 1
+    and 3, and the ledger hooks)
+  - `mini-swe-agent/src/minisweagent/agents/interactive.py` (applies the submit holds in the agent class
+    the harness uses)
+  - `tasks/slack-clone-course/course-staff-files/final_task/agent_llm_config/mswea-openai-gpt-5.6-luna-no-reasoning.yaml`
+    (prompt text for the improvements, and the flags of the final setup: `api_coverage_tool: true`,
+    `memory: true`, `contract_ledger: false`)
+  - `tasks/slack-clone-course/course-staff-files/final_task/environment/milestone-specs/milestone-3-specs/README.md`
+    (new): a short note that `/spec` holds no specs and must not be edited. The improvements live in the
+    agent.
+- **Setup steps:** none beyond the course's setup (Docker, `uv`, the OpenAI key in `dev.env`). The run
+  installs `mini-swe-agent/` into the agent's container from the repo, so the tool and the memory code come
+  with it. The yaml in the repo is already the final setup.
+- **Commands** (from the repo root, starting from an empty `/app`):
+
+  ```bash
+  uv sync
+  cd tasks/slack-clone-course/student-files
+  ln -sfn ../course-staff-files/final_task/environment/milestone-specs/milestone-3-specs spec
+  ./run_student_openai.sh 3
+  ```
+
+  If `No module named 'mini_swe_agent_local'` appears, run `uv sync --reinstall-package long-horizon` from
+  the repo root first. To replay another setting, change the three flags in the yaml above (all `false` is
+  the baseline).
