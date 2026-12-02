@@ -1,7 +1,7 @@
 # Milestone 3 report
 
 - Name(s): Jiahao Chen Zhou, Seoyoon Jeong
-- UNI(s): jc6980, <teammate UNI>
+- UNI(s): jc6980, sj3477
 
 ## 1. Implementation
 
@@ -102,12 +102,12 @@ agent should follow `instruction.md` and the harness tools, and that it must not
 **Checks.** After each run, the agent's final `artifacts/app/` was copied into a fresh container built
 from the course image, `/app/start.sh` was started, and we ran:
 - the 4 Milestone 0 boot conditions
-- our Milestone 2 checks in `verbose` mode for components A to E (A 64, B 54, C 49, D 22 and E 51 rules)
+- Jiahao's Milestone 2 checks in `verbose` mode for components A to E (A 64, B 54, C 49, D 22 and E 51 rules)
 - the Milestone 2 regression suite
 
 Each group ran in its own container. "Check results" counts passed rules out of 244 (boot + A to E).
 "Ran checks" counts the agent's own checks: `api-coverage` commands (`--resilience` in brackets) and
-`contract-ledger check` commands. Baseline and memory-only runs had no checks of their own.
+`contract-ledger check` commands.
 
 | Setting | Repeat | Job folder | Check results | Cost | Ran checks (times) | Submitted with failures? | Problems |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -134,14 +134,28 @@ None was stopped by the cost or time limit. In every run, the browser sign-up fl
 
 Per setting (rules passed out of 244, mean of the 2 repeats):
 
-| Setting | Repeat 1 | Repeat 2 | Mean | Mean cost | Mean steps | Mean minutes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Baseline | 54 | 70 | 62 | $0.09 | 18 | 2.2 |
-| Improvement 1 only (tool) | 95 | 28 | 61.5 | $0.33 | 45 | 7.0 |
-| Improvement 2 only (memory) | 145 | 156 | 150.5 | $1.81 | 172 | 17.2 |
-| All improvements (tool + memory) | 146 | 134 | 140 | $1.58 | 161 | 21.2 |
-| Improvement 3 only (ledger) | 142 | 116 | 129 | $1.03 | 80 | 10.4 |
-| All three | 152 | 99 | 125.5 | $2.16 | 188 | 27.7 |
+| Setting | Repeat 1 | Repeat 2 | Mean | Mean cost | Mean minutes |
+| --- | --- | --- | --- | --- | --- |
+| Baseline | 54 | 70 | 62 | $0.09 | 2.2 |
+| Improvement 1 only (tool) | 95 | 28 | 61.5 | $0.33 | 7.0 |
+| Improvement 2 only (memory) | 145 | 156 | 150.5 | $1.81 | 17.2 |
+| All improvements (tool + memory) | 146 | 134 | 140 | $1.58 | 21.2 |
+| Improvement 3 only (ledger) | 142 | 116 | 129 | $1.03 | 10.4 |
+| All three | 152 | 99 | 125.5 | $2.16 | 27.7 |
+
+As a cross-check, Seoyoon's Milestone 2 checks for components A to E (a separate suite with a different
+number of rules) re-checked the same final apps the same way. They give
+the same main conclusions: memory alone is best, the tool alone is about at the baseline, and tool + memory
+is above all three.
+
+| Setting | Jiahao's checks (244): repeat 1 / 2 (mean) | Seoyoon's checks: repeat 1 / 2 (mean) |
+| --- | --- | --- |
+| Baseline | 54 / 70 (62) | 91 / 108 (99.5) |
+| Improvement 1 only (tool) | 95 / 28 (61.5) | 171 / 40 (105.5) |
+| Improvement 2 only (memory) | 145 / 156 (150.5) | 175 / 211 (193) |
+| All improvements (tool + memory) | 146 / 134 (140) | 188 / 170 (179) |
+| Improvement 3 only (ledger) | 142 / 116 (129) | 173 / 159 (166) |
+| All three | 152 / 99 (125.5) | 192 / 144 (168) |
 
 ### Improvement 1: `api-coverage`
 
@@ -195,15 +209,12 @@ Per setting (rules passed out of 244, mean of the 2 repeats):
      transcript as `[memory] step N | m of 50 min used | cost $x of $3.00`.
    - **Hold:** it fired 3 times in Memory 1 (at 1, 10 and 14 minutes) and once in Memory 2 (at 4 minutes).
      After the first hold, Memory 1 ran 140 more steps and Memory 2 ran 139.
-   - **Trimming:** the prompt stopped growing at about 45,000 tokens. Summed over the run, trimming halved the
-     input sent: Memory 1 sent 6.6M input tokens against an estimated 13.4M untrimmed, Memory 2 sent 8.8M
-     against 18.4M (estimated from the full transcript at the measured 3.75 characters per token, which is
-     within 6% for the untrimmed Tool 1 run).
+   - **Trimming:** the prompt stopped growing at about 45,000 tokens, which roughly halved the input sent
+     over each run (6.6M and 8.8M tokens against an estimated 13.4M and 18.4M untrimmed).
 3. **Why?** The baseline's problem is stopping, not ability. Both baselines declared success after 16 to
    20 steps, once health and a few routes answered. The hold fired at 1 and 4 minutes, at exactly that
-   point, and the notes then gave the agent a list to work through. Trimming is what made the longer runs
-   affordable: without it, Memory 2's input alone would have cost about $4.05, so it would have hit the $3
-   cap with no submit. The limit of this improvement is quality. The agent verified its own work with
+   point, and the notes then gave the agent a list to work through. Trimming kept the longer runs under the $3
+   cap. The limit of this improvement is quality. The agent verified its own work with
    `curl`, so behaviour it never tested, like the browser sign-up (E.5 0/8), stayed broken.
 
 ### Improvement 3: contract ledger
@@ -233,8 +244,7 @@ Per setting (rules passed out of 244, mean of the 2 repeats):
    cannot say how much of the gain each part gives. A closed rule is weak evidence: it means the rule was
    exercised and the expected token was printed, not that the behaviour is right. All three 1 closed all
    108 rules and still passed only 152/244 in our re-check. Like the tool, it also did not fix the browser
-   UI (E.5 0/8 in every run). The two pilots on earlier ledger code (53 and 83) are not used here: the first
-   let the agent skip 20 rules, and both came before the final matching rules.
+   UI (E.5 0/8 in every run).
 
 ### Do the improvements work well together?
 
@@ -261,7 +271,8 @@ gain, and the tool's value depends on the agent not treating a clean report as d
 **Adding the ledger.** No. Runs compared: All three 1–2 against All improvements 1–2 (tool + memory). All three
 scored 152 and 99 (mean 125.5) against 146 and 134 (mean 140), and cost about 37% more ($2.16 against $1.58
 on average). All three 1 is our best run of all (152, the only run with D 22/22), but All three 2 is our
-lowest non-pilot run that had memory (99, B 14/54 and D 6/22), so the spread inside the setting (53 rules) is larger
+lowest non-pilot run that had memory (99, B 14/54 and D 6/22; its server stopped answering part-way through
+the re-check), so the spread inside the setting (53 rules) is larger
 than the difference between the settings. In All three 2 the agent spent 66 of its 209 steps on its own
 checks (34 `api-coverage`, 32 `contract-ledger check`), and the ledger held its submit twice more on top of
 memory's two holds. With two repeats we see no gain from adding the ledger, and a clear rise in cost, so it
