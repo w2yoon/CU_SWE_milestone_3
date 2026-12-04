@@ -143,7 +143,9 @@ same holds for the 244-rule suite was not examined. Total cost: $7.62 for the 8 
 `memory: true`, `contract_ledger: false`) with one change to the tool: `api-coverage` also checks that the page's
 scripts parse (`node --check`), runs its page probes first, and no longer crashes when the IRC gateway hangs up
 early. The Nov 22 runs (and the Nov 29 runs) used `api-coverage` without the `node --check` probe. `/spec` held
-only the same `README.md` (`spec-copies/tool-memory-uiprobe-*`).
+only the same `README.md` (`spec-copies/tool-memory-uiprobe-*`). The probe is **not** part of the submitted
+code: we reverted it after these runs, so the final setup is the code of the Nov 22 All improvements runs. The
+job folders of the two runs hold the copy of the agent code they used (`agent/mini-swe-agent-src/`).
 
 ## 3. Analysis
 
