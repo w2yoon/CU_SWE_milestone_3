@@ -125,10 +125,27 @@ Each group ran in its own container. "Check results" counts passed rules out of 
 | All three (tool + memory + ledger) | 2 | `2026-11-29__14-43-42` | boot 4/4, A 43/64, B 14/54, C 14/49, D 6/22, E 18/51: **99/244** | $2.56 | 34 (6) + 32 ledger | yes (55 of 108 rules open; last `api-coverage` 1 failing rule) | held twice by memory and twice by the ledger; submitted at 29 min |
 | Pilot: ledger only (earlier ledger code) | – | `2026-11-29__03-30-42` | boot 4/4, A 30/64, B 14/54, C 1/49, D 1/22, E 3/51: **53/244** | $0.62 | 4 ledger | yes (75 of 108 rules open) | pilot before the failure-word filter and skip cap; 20 rules skipped; not used in the analysis |
 | Pilot: memory + ledger (earlier ledger code) | – | `2026-11-29__04-03-33` | boot 4/4, A 47/64, B 25/54, C 2/49, D 2/22, E 3/51: **83/244** | $2.78 | 14 ledger | yes (63 of 108 rules open) | pilot before the gap notes; not used in the analysis |
+| Tool + memory, tool with `node --check` probe | 1 | `2026-12-03__18-51-45` | TBD (Jiahao's re-check) | $1.91 | 44 (10) | no failing probe (last `api-coverage` 117/117) | held 3 times by memory; submitted after about 37 min; the new probe never reported an error |
+| Tool + memory, tool with `node --check` probe | 2 | `2026-12-03__18-53-00` | TBD (Jiahao's re-check) | $1.63 | 46 (7) | no failing probe (last `api-coverage` 121/121) | held twice by memory; submitted after about 31 min; after step 97 the new probe reported a JavaScript syntax error and the agent fixed it in the next step |
 
 Every run ended with the agent's own `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` (exit status `Submitted`).
-None was stopped by the cost or time limit. In every run, the browser sign-up flow did not log the user in, so E.5 (UI flows) scored 0/8 and E.6 at most 1/9. Total cost: $7.62 for the 8 Nov 22 runs, $6.37 for the
-4 ledger runs and $3.40 for the 2 pilots.
+None was stopped by the cost or time limit. In every run, E.5 (UI flows) scored 0/8 and E.6 at most 1/9. A later look at the 14 saved apps (Seoyoon, a
+browser probe limited to hooks pinned in `instruction.md`) shows this should not be read as "sign-up never works":
+after sign-up through `auth-form` a token was stored in at least 5 apps (`15-57-21`, `16-09-31`, `16-28-38`,
+`13-49-11`, `13-57-15`). In 5 other apps (`15-49-41`, `16-07-36`, `16-30-41`, `04-03-33`, `14-27-03`) the page
+script has a JavaScript syntax error, so the whole UI is dead. Seoyoon's Milestone 2 UI checks also require
+selectors that `instruction.md` does not pin (for example `edit-message-btn`, `message-author`, `empty-channel`)
+and load the page only with `?token=`, so part of those UI failures come from the checks themselves. Whether the
+same holds for the 244-rule suite was not examined. Total cost: $7.62 for the 8 Nov 22 runs, $6.37 for the
+4 ledger runs and $3.40 for the 2 pilots. The 2 runs of Dec 3 cost $3.54.
+
+**Runs of Dec 3.** The two `uiprobe` rows are repeats of the final setup (`api_coverage_tool: true`,
+`memory: true`, `contract_ledger: false`) with one change to the tool: `api-coverage` also checks that the page's
+scripts parse (`node --check`), runs its page probes first, and no longer crashes when the IRC gateway hangs up
+early. The Nov 22 runs (and the Nov 29 runs) used `api-coverage` without the `node --check` probe. `/spec` held
+only the same `README.md` (`spec-copies/tool-memory-uiprobe-*`). The probe is **not** part of the submitted
+code: we reverted it after these runs, so the final setup is the code of the Nov 22 All improvements runs. The
+job folders of the two runs hold the copy of the agent code they used (`agent/mini-swe-agent-src/`).
 
 ## 3. Analysis
 
@@ -156,6 +173,12 @@ is above all three.
 | All improvements (tool + memory) | 146 / 134 (140) | 188 / 170 (179) |
 | Improvement 3 only (ledger) | 142 / 116 (129) | 173 / 159 (166) |
 | All three | 152 / 99 (125.5) | 192 / 144 (168) |
+| Tool + memory + `node --check` probe (Dec 3) | TBD | 171 / 169 (170) |
+
+The Dec 3 row compares with the tool + memory row (188 / 170, mean 179): in Seoyoon's checks the two new runs did
+not pass more. Re-scoring the two earlier tool + memory apps on Dec 3 gave 187 and 171, so the re-check itself
+repeats to within 1. With two runs per side, and run-to-run spread as large as the difference, this shows neither
+a gain nor a loss from the probe.
 
 ### Improvement 1: `api-coverage`
 
@@ -215,7 +238,7 @@ is above all three.
    20 steps, once health and a few routes answered. The hold fired at 1 and 4 minutes, at exactly that
    point, and the notes then gave the agent a list to work through. Trimming kept the longer runs under the $3
    cap. The limit of this improvement is quality. The agent verified its own work with
-   `curl`, so behaviour it never tested, like the browser sign-up (E.5 0/8), stayed broken.
+   `curl`, so behaviour it never tested, like the browser UI flows (E.5 0/8), stayed broken.
 
 ### Improvement 3: contract ledger
 

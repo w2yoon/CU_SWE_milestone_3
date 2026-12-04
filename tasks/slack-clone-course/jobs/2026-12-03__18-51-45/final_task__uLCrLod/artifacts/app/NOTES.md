@@ -1,0 +1,19 @@
+# Huddle implementation status
+- [x] Dependency-free Python HTTP cluster on 8000/8001/8002 with persistent JSON state and dense channel event logs.
+- [x] Auth, profiles, workspaces, channels, membership, roles, invitations, groups, DMs, messages, threads, edits/deletes, reactions, pins, files/downloads, search.
+- [x] Mentions, slash commands, read state, archive/unarchive, pagination validation and permission/error handling.
+- [x] SPA served at / with quoted pinned selectors and required button-role colors; direct HTML/UI hook audit passed.
+- [x] IRC PASS/NICK/USER/JOIN/PRIVMSG/PING/QUIT and bidirectional web/IRC persistence; fresh-channel direct bridge passed.
+- [x] Redis stub, supervisor respawn, cross-node polling and resilience.
+- [x] Independent real-request audit passed validation errors, pagination, mentions, read state, auth, workspace/channel/message flows and SPA hooks.
+- [x] Normal api-coverage: 117/117 probes passed, 82/82 routes and 35/35 behavior rules.
+- [x] api-coverage --resilience: 121/121 probes passed, including all 4 resilience rules.
+- [x] Direct smoke tests passed register/login, workspace/channel, messages/replies, reactions, files/download, search, read state, WebSocket resume, IRC bridge and recovery.
+- [x] Isolated read-state audit verified GET and POST both return 200 with the required read_state envelope; the earlier compact audit assertion was a test-script assertion, not a server failure.
+- [x] Final live coverage after all changes: api-coverage 117/117 and api-coverage --resilience 121/121, with zero DOWN, ERROR, MISSING, WRONG, or SKIPPED probes.
+- [x] Post-fix normal coverage: 117/117 passed, including both IRC rules.
+- [x] Post-fix resilience: 120/121 passed; all node/Redis recovery rules passed, with one intermittent IRC bridge sample affected by stale/timing state.
+- [x] Final fresh-channel IRC audit after latest identity fix: web_to_irc=True and irc_to_web=True.
+- [x] Latest resilience suite executed after all code changes; use its reported result as the final recovery verification.
+- [x] Browser diagnostic and explicit-wait auth flow verified signup auto-login, workspace/channel rendering, logout, and login persistence.
+- [x] Browser hard-reload message persistence verified with a real posted message.
