@@ -1,0 +1,22 @@
+# Plan
+- Build self-contained Python service with shared JSON persistence.
+- Serve HTTP nodes 8000/8001/8002, SPA, WebSocket, and IRC gateway.
+- Implement auth, workspaces/channels/messages, threads, reactions, pins, DMs, files, search, roles/invites/groups/read state.
+- Run api-coverage after initial implementation and fix highest-value failures.
+- Verify startup, health, API behavior, UI hooks, WebSocket, IRC, resilience.
+- Initial coverage: 65/108; core auth/workspaces/channels/messages working.
+- Added extended routes, Redis startup, websocket shared-event polling; re-test.
+- Current normal coverage: 116/117; resilience: 120/121, all resilience rules pass.
+- All API/UI route probes pass; sole recurring failure is web message -> IRC PRIVMSG.
+- Supervisor now respawns HTTP nodes and Redis; direct kill/recovery verified.
+- Need manually test SPA flows and inspect/fix IRC bridge before submit.
+- Manual API smoke test passed register, workspace/channel, message create/edit/delete, reaction, thread reply, search, read state, and health on all nodes.
+- Normal coverage remains 116/117; resilience 120/121 (all resilience rules); sole failure is cross-node web->IRC timing/bridge probe.
+- Exact IRC bridge reproduction passed: JOIN, IRC PRIVMSG persisted as event 1, node-1 web POST persisted as event 2, and IRC client received the web PRIVMSG.
+- No-delay verifier-order IRC reproduction passed: IRC PRIVMSG immediately followed by node-8001 web POST delivered the web PRIVMSG.
+- Current implementation has 82/82 routes, 5/5 UI probes, 34/35 normal rules, and 38/39 resilience rules; remaining reported IRC bridge failure is timing-sensitive while direct reproductions pass.
+- Latest normal coverage: 117/117, 82/82 routes, 35/35 rules, including IRC bridge.
+- Latest resilience coverage: 121/121, 39/39 rules, including node and Redis recovery.
+- Latest direct SPA check: JavaScript parses with node --check; emoji picker hooks present; all nodes, IRC, Redis listening.
+- Additional manual API smoke passed auth, workspace/channel, messages/edit/delete, reaction, thread, search, read state, and health.
+- Remaining manual checks requested by memory gate: validation/permissions/pagination and browser-driving flows.
