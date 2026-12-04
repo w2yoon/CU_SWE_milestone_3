@@ -8,17 +8,22 @@ stays under the shell's 30 second command limit.
 """
 
 import base64
+import contextlib
 import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
+from pathlib import Path
 
 HOST = "127.0.0.1"
 DEADLINE = time.time() + 26
@@ -613,7 +618,8 @@ def check_irc(token: str, slug: str):
     s.sendall(b"FOOBAR\r\n")
     data = lines_until(s, r"^\S+ 421 ", 2)
     record("IRC", "OK" if re.search(r"^\S+ 421 ", data, re.M) else "WRONG", "unknown command -> 421", "" if " 421 " in data else f"got: {data[:100]!r}")
-    s.sendall(b"QUIT\r\n")
+    with contextlib.suppress(OSError):  # the gateway may already have hung up
+        s.sendall(b"QUIT\r\n")
     s.close()
     try:
         s = socket.create_connection((HOST, 6667), timeout=2)
@@ -625,12 +631,54 @@ def check_irc(token: str, slug: str):
         pass
 
 
+def check_scripts(html: str):
+    name = "page scripts parse (node --check)"
+    if not shutil.which("node"):
+        skip("UI", name, "node is not installed")
+        return
+    bad = []
+    for attrs, body in re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.S | re.I):
+        kind = re.search(r"""\btype\s*=\s*["']?([^"'\s>]+)""", attrs)
+        if kind and kind[1].lower() not in ("module", "text/javascript", "application/javascript"):
+            continue
+        label = "inline script"
+        if src := re.search(r"""\bsrc\s*=\s*["']?([^"'\s>]+)""", attrs):
+            if "//" in src[1]:
+                continue
+            label = src[1]
+            status, _, _, body = http("GET", "/" + src[1].lstrip("./"))
+            if status != 200:
+                bad.append(f"{label}: got {status}")
+                continue
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / ("s.mjs" if kind and kind[1].lower() == "module" else "s.js")
+            path.write_text(body)
+            try:
+                run = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True,
+                                     timeout=max(1, min(5, DEADLINE - time.time())))
+            except subprocess.TimeoutExpired:
+                skip("UI", name, "node --check timed out")
+                return
+        if run.returncode:
+            lines = run.stderr.splitlines()
+            error = next((x for x in lines if re.match(r"\w*Error:", x)), "does not parse")
+            where = lines[0].rsplit(":", 1)[-1]
+            caret = next((i for i, x in enumerate(lines) if x.strip().startswith("^")), 0)
+            start = max(0, lines[caret].index("^") - 40) if caret else 0
+            near = lines[caret - 1 if caret else 1][start:start + 80]
+            bad.append(f"{label} line {where}: {error} near `{near}`")
+    record("UI", "ERROR" if bad else "OK", name,
+           "the browser runs none of a script that does not parse (check escapes in JS kept inside a Python string; "
+           "save the served script to a file and run `node --check` on it): " + "; ".join(bad[:2]) if bad else "")
+
+
 def check_ui():
     status, _, headers, html = http("GET", "/")
     if status != 200 or "html" not in {k.lower(): v for k, v in headers.items()}.get("content-type", ""):
         record("UI", "MISSING" if status in (0, 404) else "WRONG", "GET / serves the SPA", f"got {status}, want 200 text/html")
         return
     record("UI", "OK", "GET / serves the SPA")
+    check_scripts(html)
     ids = set(re.findall(r"""data-testid\s*=\s*["']([^"']+)""", html))
     missing = [t for t in TESTIDS_INITIAL if t not in ids]
     record("UI", "OK" if not missing else "MISSING", f"pinned data-testid in initial HTML ({len(TESTIDS_INITIAL) - len(missing)}/{len(TESTIDS_INITIAL)})",
@@ -654,12 +702,12 @@ def main():
     show_all = "--all" in sys.argv
     start = time.time()
     if check_cluster():
+        check_ui()  # first, so a slow or broken server cannot starve the page checks
         ctx = check_api()
         if isinstance(ctx, tuple):
             token, slug, ch = ctx
             check_ws(token, ch)
             check_irc(token, slug)
-        check_ui()
         live = check_rules() if "--routes" not in sys.argv else None
         if live:
             check_live(*live)
