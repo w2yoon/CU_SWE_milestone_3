@@ -111,6 +111,10 @@ Each group ran in its own container. "Check results" counts passed rules out of 
 "Ran checks" counts the agent's own checks: `api-coverage` commands (`--resilience` in brackets) and
 `contract-ledger check` commands.
 
+**Final-setup runs for grading:** `2026-11-22__16-28-38` and `2026-11-22__15-51-50` (the two All improvements
+rows, repeats 1 and 2; their `/spec` copies are `spec-copies/final-setup-1` and `final-setup-2`). They ran the
+final setup (tool + memory, ledger off). All other runs are comparison settings.
+
 | Setting | Repeat | Job folder | Check results | Cost | Ran checks (times) | Submitted with failures? | Problems |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Baseline | 1 | `2026-11-22__15-49-41` | boot 4/4, A 24/64, B 12/54, C 9/49, D 2/22, E 3/51: **54/244** | $0.09 | 0 | yes | submitted on its own after 20 steps (2.5 min); WebSocket rejects real tokens too, so every event check fails |
@@ -140,7 +144,7 @@ Seoyoon's UI checks also use some selectors that `instruction.md` does not pin, 
 come from the checks. Total cost: $7.62 for the 8 Nov 22 runs, $6.37 for the 4 ledger runs, $3.40 for the
 2 pilots, and $5.24 (memory + ledger) and $3.54 (`uiprobe`) for the 4 Dec 3 runs.
 
-**Runs of Dec 3.** The two `uiprobe` rows are repeats of the final setup with one change to `api-coverage`:
+**Runs of Dec 3.** The two `uiprobe` rows are a variant of the final setup, not our final-setup runs, with one change to `api-coverage`:
 it also checks that the page's scripts parse (`node --check`). All other runs used the tool without this
 probe. We reverted it after these runs, so the submitted code is the code of the Nov 22 All improvements runs.
 
@@ -330,6 +334,10 @@ tool + memory.
 | regression (broken) | 39 / 52 | 42 / 61 | 36 / 61 |
 
 ## 4. Replay instructions
+
+**Final-setup runs for grading:** `2026-11-22__16-28-38` and `2026-11-22__15-51-50` (the two All improvements
+rows, repeats 1 and 2; their `/spec` copies are `spec-copies/final-setup-1` and `final-setup-2`). They ran the
+final setup (tool + memory, ledger off). All other runs are comparison settings.
 
 - **Files changed or added** (everything is inside the repo):
   - `mini-swe-agent/src/minisweagent/tools/__init__.py` (new)
