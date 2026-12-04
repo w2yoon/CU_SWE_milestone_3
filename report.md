@@ -205,7 +205,7 @@ not scored in her suite.
 | Tool + memory | 146 / 134 (140) | 188 / 170 (179) |
 | Improvement 3 only (ledger) | 142 / 116 (129) | 173 / 159 (166) |
 | All three | 152 / 99 (125.5) | 192 / 144 (168) |
-| Memory + ledger (no tool, Dec 3) | 101 / 91 (96) | not scored |
+| Memory + ledger (no tool, Dec 3) | 101 / 91 (96) | 168 / 177 (172.5) |
 | Improvement 4 only (submit check, Dec 3) | 101 / 99 (100) | not scored |
 | Memory + submit check (final setup, Dec 3) | 156 / 165 (160.5) | not scored |
 | Tool + memory + `node --check` probe (Dec 3) | not re-checked | 171 / 169 (170) |
@@ -391,24 +391,6 @@ checks (34 `api-coverage`, 32 `contract-ledger check`), and the ledger held its 
 memory's two holds. With two repeats we see no gain from adding the ledger, and a clear rise in cost, so it
 is off in our final setup.
 
-**Memory + ledger (without the tool).** Not better either. Runs compared: Memory + ledger 1–2 against Tool +
-memory 1–2 and Memory 1–2. It scored 101 and 91 (mean 96), below both, at a higher cost ($2.62 on
-average against $1.58 and $1.81). Most of the gap is in A: both apps ran all three ports in one process, so
-the re-check's kill of `:8001` stopped the whole server and every later A check got no answer (A 11/64 in
-both, the same fault as Tool 1). Without A it is still not better: B to E add up to 86 and 77, against 94 and
-85 for tool + memory and 91 and 97 for memory only. The agent did use the ledger (31 and 18 checks, 65 and 67
-rules closed), but run 1 spent 95% of the budget, and in run 2 the ledger held the submit twice on top of
-memory's three holds. So the ledger is not a better partner for memory than the tool.
-
-| Component | Tool + memory 1 / 2 | Memory 1 / 2 | Memory + ledger 1 / 2 |
-| --- | --- | --- | --- |
-| A | 48 / 45 | 50 / 55 | 11 / 11 |
-| B | 31 / 21 | 27 / 32 | 29 / 31 |
-| C | 23 / 24 | 29 / 24 | 23 / 20 |
-| D | 18 / 17 | 14 / 20 | 11 / 14 |
-| E | 22 / 23 | 21 / 21 | 24 / 12 |
-| Total | 146 / 134 | 145 / 156 | 101 / 91 |
-
 | Component | Tool + memory 1 / 2 | All three 1 / 2 | Ledger only 1 / 2 |
 | --- | --- | --- | --- |
 | A | 48 / 45 | 41 / 43 | 50 / 39 |
@@ -418,6 +400,25 @@ memory's three holds. So the ledger is not a better partner for memory than the 
 | E | 22 / 23 | 27 / 18 | 12 / 14 |
 | Total | 146 / 134 | 152 / 99 | 142 / 116 |
 | regression (broken) | 39 / 52 | 42 / 61 | 36 / 61 |
+
+**Memory + ledger (without the tool).** Not better either. Runs compared: Memory + ledger 1–2 against Tool +
+memory 1–2 and Memory 1–2. It scored 101 and 91 (mean 96), below both, at a higher cost ($2.62 on
+average against $1.58 and $1.81). Most of the gap is in A: both apps ran all three ports in one process, so
+the re-check's kill of `:8001` stopped the whole server and every later A check got no answer (A 11/64 in
+both, the same fault as Tool 1). Without A it is still not better: B to E add up to 87 and 77, against 94 and
+85 for tool + memory and 91 and 97 for memory only. The agent did use the ledger (31 and 18 checks, 65 and 67
+rules closed), but run 1 spent 95% of the budget, and in run 2 the ledger held the submit twice on top of
+memory's three holds. In Seoyoon's checks it scored 168 and 177 (mean 172.5), also below tool + memory (179)
+and memory only (193). So the ledger is not a better partner for memory than the tool.
+
+| Component | Tool + memory 1 / 2 | Memory 1 / 2 | Memory + ledger 1 / 2 |
+| --- | --- | --- | --- |
+| A | 48 / 45 | 50 / 55 | 11 / 11 |
+| B | 31 / 21 | 27 / 32 | 29 / 31 |
+| C | 23 / 24 | 29 / 24 | 23 / 20 |
+| D | 18 / 17 | 14 / 20 | 11 / 14 |
+| E | 22 / 23 | 21 / 21 | 24 / 12 |
+| Total | 146 / 134 | 145 / 156 | 101 / 91 |
 
 ## 4. Replay instructions
 
