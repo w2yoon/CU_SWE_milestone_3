@@ -1,0 +1,14 @@
+Plan:
+- Build self-contained Python cluster with shared SQLite persistence.
+- Implement auth, workspaces/channels, messages/threads/reactions/pins, DMs/files/search.
+- Add roles/invitations/groups/mentions/read state/slash commands.
+- Add WebSocket subscribe/resume and IRC gateway.
+- Add SPA with all pinned test IDs and button colors.
+- Add supervisor start.sh for 3 HTTP nodes, IRC, and Redis fallback.
+- Verify health, auth, core REST, websocket, IRC, and HTML.
+- Verified health on all 3 nodes, shared REST core, WebSocket cross-node delivery, IRC registration, Redis and HTTP-node recovery.
+- Fixed strict timezone/topic/pagination/slash validation and supervisor respawn of HTTP/Redis/IRC.
+- Remaining verification: confirm IRC recovery and final live cluster state.
+- Confirmed IRC web↔IRC bridge end-to-end: joined #audit-team/general and received a web-created PRIVMSG.
+- Confirmed IRC registration numerics, JOIN/NAMES, PING/PONG, bad-token handling, and channel naming.
+- Final live state: /app/start.sh supervises HTTP 8000-8002, Redis 6379, and IRC 6667; all listeners are active.

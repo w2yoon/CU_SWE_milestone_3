@@ -1,0 +1,109 @@
+{
+    "id": "1ab393f0-660e-49be-82bf-bd035b445baf",
+    "task_name": "abundant/slack-clone",
+    "trial_name": "final_task__m6Jke34",
+    "trial_uri": "file:///Users/jhc/Desktop/Columbia/AdvSoft/M3-SCO-1/tasks/slack-clone-course/jobs/2026-12-03__22-16-18/final_task__m6Jke34",
+    "task_id": {
+        "path": "tasks/slack-clone-course/course-staff-files/final_task"
+    },
+    "source": null,
+    "task_checksum": "a5cc995aa0d6a528f3b472da465cfd45b384505568007289b646713f69e73b0f",
+    "config": {
+        "task": {
+            "path": "tasks/slack-clone-course/course-staff-files/final_task",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "final_task__m6Jke34",
+        "trials_dir": "/Users/jhc/Desktop/Columbia/AdvSoft/M3-SCO-1/tasks/slack-clone-course/jobs/2026-12-03__22-16-18",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "mini_swe_agent_local:MiniSweAgentLocal",
+            "import_path": null,
+            "model_name": "openai/gpt-5.6-luna",
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "config_file": "/Users/jhc/Desktop/Columbia/AdvSoft/M3-SCO-1/tasks/slack-clone-course/course-staff-files/final_task/agent_llm_config/mswea-openai-gpt-5.6-luna-no-reasoning.yaml",
+                "cost_limit": 3
+            },
+            "mcp_servers": []
+        },
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": true
+        },
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "job_id": "516ab10d-17e0-45da-af3e-ec4831755b2e"
+    },
+    "agent_info": {
+        "name": "mini-swe-agent-local",
+        "version": "2.4.6",
+        "model_info": {
+            "name": "gpt-5.6-luna",
+            "provider": "openai"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 1297862,
+        "n_cache_tokens": 1246396,
+        "n_output_tokens": 27589,
+        "cost_usd": 0.32194712,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": null,
+    "exception_info": null,
+    "started_at": "2026-12-04T03:16:25.833026Z",
+    "finished_at": "2026-12-04T03:24:00.647273Z",
+    "environment_setup": {
+        "started_at": "2026-12-04T03:16:26.134457Z",
+        "finished_at": "2026-12-04T03:16:30.925204Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-04T03:16:30.925984Z",
+        "finished_at": "2026-12-04T03:16:56.678557Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-04T03:16:56.680167Z",
+        "finished_at": "2026-12-04T03:23:52.541842Z"
+    },
+    "verifier": null,
+    "step_results": null
+}

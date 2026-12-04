@@ -4,6 +4,9 @@ or https://minimal-agent.com for a tutorial on the basic building principles.
 
 import json
 import logging
+import os
+import subprocess
+import sys
 import time
 import traceback
 from pathlib import Path
@@ -65,6 +68,14 @@ class AgentConfig(BaseModel):
     ledger_hold_until: float = 0.85
     """A submit is held back for open ledger rules only while less than this fraction of the time and
     budget is used, up to `ledger_max_holds` times per run."""
+    submit_check: bool = False
+    """When the agent submits, the harness itself runs the `api-coverage --resilience` probes and holds the
+    submit back while they list failing probes. Works with `api_coverage_tool` on or off."""
+    submit_check_max_holds: int = 4
+    submit_check_hold_until: float = 0.9
+    """A submit is held back by the submit check only while less than this fraction of the time and budget
+    is used, up to `submit_check_max_holds` times per run."""
+    submit_check_timeout_seconds: int = 150
     ledger_gap_at: list[float] = [0.4, 0.6]
     """With the ledger on, when this fraction of the time or budget is used (the larger of the two), the next prompt gets
     one note naming the areas in which no rule has been checked yet."""
@@ -274,6 +285,11 @@ class DefaultAgent:
         if self.config.memory and any(self._is_early_submit(a) for a in actions):
             self._submit_holds = getattr(self, "_submit_holds", 0) + 1
             text = self._hold_message()
+            if failing := self._submit_check(actions, count=False):
+                text += "\n\n" + self._submit_check_list(failing)
+        elif (failing := self._submit_check(actions)) is not None:
+            self._check_holds = getattr(self, "_check_holds", 0) + 1
+            text = self._submit_check_message(failing)
         elif self.config.contract_ledger and any(self._is_ledger_submit(a) for a in actions):
             self._ledger_holds = getattr(self, "_ledger_holds", 0) + 1
             text = self._ledger_hold_message()
@@ -281,6 +297,57 @@ class DefaultAgent:
             return None
         outputs = [{"output": text, "returncode": 1, "exception_info": ""}]
         return self.add_messages(*self.model.format_observation_messages(message, outputs, self.get_template_vars()))
+
+    def _submit_check(self, actions: list[dict], count: bool = True) -> list[str] | None:
+        """Submit check: on a submit, run `api-coverage --resilience`; returns its failing lines, or None for no hold."""
+        cfg = self.config
+        if not (
+            cfg.submit_check
+            and any("COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT" in a.get("command", "") for a in actions)
+            and (not count or getattr(self, "_check_holds", 0) < cfg.submit_check_max_holds)
+            and time.time() - self._start_time < cfg.submit_check_hold_until * cfg.memory_time_budget_seconds
+            and (not cfg.cost_limit or self.cost < cfg.submit_check_hold_until * cfg.cost_limit)
+        ):
+            return None
+        try:
+            out = subprocess.run(
+                [sys.executable, "-m", "minisweagent.tools.api_coverage", "--resilience"],
+                capture_output=True, text=True, timeout=cfg.submit_check_timeout_seconds,
+                env=os.environ | {"MSWEA_API_COVERAGE": "1"},
+            ).stdout
+        except subprocess.TimeoutExpired:
+            return [f"DOWN     api-coverage --resilience did not finish in {cfg.submit_check_timeout_seconds}s (the cluster hangs)"]
+        except OSError:
+            return None
+        failing = [line for line in out.splitlines() if line.split(" ", 1)[0] in ("DOWN", "ERROR", "MISSING", "WRONG")]
+        self.messages[-1].setdefault("extra", {})["submit_check"] = {"failing": len(failing), "summary": out.splitlines()[:2]}
+        print(f"[submit-check] {len(failing)} failing probes", flush=True)
+        return failing or None
+
+    def _submit_check_list(self, failing: list[str]) -> str:
+        shown = "\n".join(failing[:60]) + (f"\n[... {len(failing) - 60} more]" if len(failing) > 60 else "")
+        rerun = (
+            "re-run `api-coverage --resilience` yourself until it is clean"
+            if self.config.api_coverage_tool
+            else "test each fix with your own requests (the probe command is not available to you; it runs again when you submit)"
+        )
+        return (
+            f"Submit check: the harness probed your running cluster (every route of the contract, about 35 behaviour "
+            f"rules, and a SIGKILL of the process on :8001 and of `redis-server`) and {len(failing)} probes fail. "
+            "`DOWN` = no answer, `ERROR` = 5xx, `MISSING` = route not served, `WRONG` = wrong status, missing key or broken rule.\n"
+            f"{shown}\n"
+            "Fix these (DOWN and ERROR first, then MISSING, then WRONG), make sure `/app/start.sh` is running the whole "
+            f"cluster again, and {rerun}."
+        )
+
+    def _submit_check_message(self, failing: list[str]) -> str:
+        cfg = self.config
+        return (
+            f"Submission held back ({self._check_holds} of {cfg.submit_check_max_holds}) by the submit check. Nothing was submitted. "
+            f"You have used {int(time.time() - self._start_time) // 60} of {cfg.memory_time_budget_seconds // 60} minutes and ${self.cost:.2f}.\n"
+            + self._submit_check_list(failing)
+            + " Then submit again."
+        )
 
     def _is_ledger_submit(self, action: dict) -> bool:
         cfg = self.config
