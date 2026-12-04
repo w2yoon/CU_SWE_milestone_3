@@ -1,0 +1,4 @@
+Implementation: /app/app.py standard-library HTTP cluster, /app/start.sh foreground, shared SQLite /app/data/huddle.db, ports 8000/8001/8002 and IRC 6667.
+Verified live: health node IDs, auth/conflicts/invalid auth, workspaces/channels/messages/replies/reactions/pins, pagination/cross-node cursors/search, profile validation, DMs, groups, invitations including targeted/exhaustion/revoke/expiry, files upload/metadata/download/size limit, permissions/archive, WebSocket handshake/subscribe/event/resume and IRC numerics/JOIN/PING/PRIVMSG/web bridge, SPA hooks/colors.
+Ledger: 64/108 verified. Remaining gaps include richer SPA browser flows, some slash commands/mentions, advanced WS event kinds/fanout, ownership transfer, resilience/Redis.
+Facts: current service must be checked by ss; PID file can be stale. Never kill by name; only kill a PID reported by ss.

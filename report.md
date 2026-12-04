@@ -92,12 +92,14 @@ stay in the repo.
 settings is the flags, which each run's trajectory records under `info.config.agent`. The 8 runs of
 Nov 22 (Baseline, Improvement 1 only, Improvement 2 only, All improvements) used the same frozen agent code.
 The ledger runs of Nov 29 used the final code, which adds the ledger behind its flag. With the ledger off,
-that code renders the same prompt and takes the same code paths as the Nov 22 code.
+that code renders the same prompt and takes the same code paths as the Nov 22 code. The 2 memory + ledger
+runs of Dec 3 used the same final code with `api_coverage_tool: false`, `memory: true`, `contract_ledger: true`.
 
 `/spec` was empty in the Nov 22 runs (their `spec-copies/` folders hold only `.gitkeep`). In the Nov 29
 runs, `/spec` held only `milestone-3-specs/README.md`, a short note that `/spec` has no specs, that the
 agent should follow `instruction.md` and the harness tools, and that it must not edit `/spec`
-(`spec-copies/ledger-only-*`, `all-three-*`, `pilot-*`).
+(`spec-copies/ledger-only-*`, `all-three-*`, `pilot-*`). The Dec 3 runs had the same README
+(`spec-copies/memory-ledger-*`, `tool-memory-uiprobe-*`).
 
 **Checks.** After each run, the agent's final `artifacts/app/` was copied into a fresh container built
 from the course image, `/app/start.sh` was started, and we ran:
@@ -123,10 +125,12 @@ Each group ran in its own container. "Check results" counts passed rules out of 
 | Improvement 3 only (ledger) | 2 | `2026-11-29__14-27-03` | boot 4/4, A 39/64, B 18/54, C 25/49, D 16/22, E 14/51: **116/244** | $1.65 | 10 ledger | yes (86 of 108 rules open) | held twice by the ledger (12 and 14 min); submitted at 15 min |
 | All three (tool + memory + ledger) | 1 | `2026-11-29__13-57-15` | boot 4/4, A 41/64, B 35/54, C 23/49, D 22/22, E 27/51: **152/244** | $1.76 | 35 (11) + 15 ledger | yes (its own checks were clean: `api-coverage` 116/116, ledger 108/108) | held 3 times by memory and once by the ledger; closed 108/108 rules; submitted at 27 min |
 | All three (tool + memory + ledger) | 2 | `2026-11-29__14-43-42` | boot 4/4, A 43/64, B 14/54, C 14/49, D 6/22, E 18/51: **99/244** | $2.56 | 34 (6) + 32 ledger | yes (55 of 108 rules open; last `api-coverage` 1 failing rule) | held twice by memory and twice by the ledger; submitted at 29 min |
+| Memory + ledger (no tool) | 1 | `2026-12-03__19-31-29` | boot 3/4, A 11/64, B 29/54, C 23/49, D 11/22, E 24/51: **101/244** | $2.85 | 31 ledger | yes (43 of 108 rules open) | held once by memory (step 91, 9 min); the ledger did not hold, because the submit came at 95% of the budget, past its 85% limit; submitted at 22 min; the app runs all three ports in one process, so killing `:8001` stopped the whole server (boot 3/4, and every A check after A 1.3 got no answer) |
+| Memory + ledger (no tool) | 2 | `2026-12-03__19-33-29` | boot 3/4, A 11/64, B 31/54, C 20/49, D 14/22, E 12/51: **91/244** | $2.39 | 18 ledger | yes (41 of 108 rules open) | held 3 times by memory (2, 12 and 20 min) and twice by the ledger (20 and 25 min); submitted at 26 min; same one-process fault as run 1 |
 | Pilot: ledger only (earlier ledger code) | – | `2026-11-29__03-30-42` | boot 4/4, A 30/64, B 14/54, C 1/49, D 1/22, E 3/51: **53/244** | $0.62 | 4 ledger | yes (75 of 108 rules open) | pilot before the failure-word filter and skip cap; 20 rules skipped; not used in the analysis |
 | Pilot: memory + ledger (earlier ledger code) | – | `2026-11-29__04-03-33` | boot 4/4, A 47/64, B 25/54, C 2/49, D 2/22, E 3/51: **83/244** | $2.78 | 14 ledger | yes (63 of 108 rules open) | pilot before the gap notes; not used in the analysis |
-| Tool + memory, tool with `node --check` probe | 1 | `2026-12-03__18-51-45` | TBD (Jiahao's re-check) | $1.91 | 44 (10) | no failing probe (last `api-coverage` 117/117) | held 3 times by memory; submitted after about 37 min; the new probe never reported an error |
-| Tool + memory, tool with `node --check` probe | 2 | `2026-12-03__18-53-00` | TBD (Jiahao's re-check) | $1.63 | 46 (7) | no failing probe (last `api-coverage` 121/121) | held twice by memory; submitted after about 31 min; after step 97 the new probe reported a JavaScript syntax error and the agent fixed it in the next step |
+| Tool + memory, tool with `node --check` probe | 1 | `2026-12-03__18-51-45` | not re-checked (scored only in Seoyoon's checks, see Analysis) | $1.91 | 44 (10) | no failing probe (last `api-coverage` 117/117) | held 3 times by memory; submitted after about 37 min; the new probe never reported an error |
+| Tool + memory, tool with `node --check` probe | 2 | `2026-12-03__18-53-00` | not re-checked (scored only in Seoyoon's checks, see Analysis) | $1.63 | 46 (7) | no failing probe (last `api-coverage` 121/121) | held twice by memory; submitted after about 31 min; after step 97 the new probe reported a JavaScript syntax error and the agent fixed it in the next step |
 
 Every run ended with the agent's own `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` (exit status `Submitted`).
 None was stopped by the cost or time limit. In every run, E.5 (UI flows) scored 0/8 and E.6 at most 1/9. A later look at the 14 saved apps (Seoyoon, a
@@ -137,7 +141,7 @@ script has a JavaScript syntax error, so the whole UI is dead. Seoyoon's Milesto
 selectors that `instruction.md` does not pin (for example `edit-message-btn`, `message-author`, `empty-channel`)
 and load the page only with `?token=`, so part of those UI failures come from the checks themselves. Whether the
 same holds for the 244-rule suite was not examined. Total cost: $7.62 for the 8 Nov 22 runs, $6.37 for the
-4 ledger runs and $3.40 for the 2 pilots. The 2 runs of Dec 3 cost $3.54.
+4 ledger runs and $3.40 for the 2 pilots. The 2 memory + ledger runs of Dec 3 cost $5.24 and the 2 `uiprobe` runs $3.54.
 
 **Runs of Dec 3.** The two `uiprobe` rows are repeats of the final setup (`api_coverage_tool: true`,
 `memory: true`, `contract_ledger: false`) with one change to the tool: `api-coverage` also checks that the page's
@@ -159,6 +163,7 @@ Per setting (rules passed out of 244, mean of the 2 repeats):
 | All improvements (tool + memory) | 146 | 134 | 140 | $1.58 | 21.2 |
 | Improvement 3 only (ledger) | 142 | 116 | 129 | $1.03 | 10.4 |
 | All three | 152 | 99 | 125.5 | $2.16 | 27.7 |
+| Memory + ledger (no tool, Dec 3) | 101 | 91 | 96 | $2.62 | 23.9 |
 
 As a cross-check, Seoyoon's Milestone 2 checks for components A to E (a separate suite with a different
 number of rules) re-checked the same final apps the same way. They give
@@ -173,7 +178,8 @@ is above all three.
 | All improvements (tool + memory) | 146 / 134 (140) | 188 / 170 (179) |
 | Improvement 3 only (ledger) | 142 / 116 (129) | 173 / 159 (166) |
 | All three | 152 / 99 (125.5) | 192 / 144 (168) |
-| Tool + memory + `node --check` probe (Dec 3) | TBD | 171 / 169 (170) |
+| Memory + ledger (no tool, Dec 3) | 101 / 91 (96) | not scored |
+| Tool + memory + `node --check` probe (Dec 3) | not re-checked | 171 / 169 (170) |
 
 The Dec 3 row compares with the tool + memory row (188 / 170, mean 179): in Seoyoon's checks the two new runs did
 not pass more. Re-scoring the two earlier tool + memory apps on Dec 3 gave 187 and 171, so the re-check itself
@@ -258,7 +264,7 @@ a gain nor a loss from the probe.
 2. **Did the agent use it?** Yes. The ledger-only runs ran `contract-ledger check` 18 and 10 times and
    closed 48 and 22 rules; the All-three runs ran it 15 and 32 times and closed 108 and 53 rules. The ledger
    held a submit in every run (2, 2, 1 and 2 times), and the gap note (areas with no rule checked yet) fired
-   in 3 of the 4 runs.
+   in 3 of the 4 runs. The memory + ledger runs of Dec 3 ran `check` 31 and 18 times and closed 65 and 67 rules.
 3. **Why or why not?** The ledger does two things the tool does not: it names every rule of the contract, and
    it refuses the first submits while rules are open. Ledger 1 shows both. The baseline-style "done" came at
    2 minutes, was held, came again at 3 minutes, was held again, and the agent then worked through open
@@ -300,6 +306,25 @@ than the difference between the settings. In All three 2 the agent spent 66 of i
 checks (34 `api-coverage`, 32 `contract-ledger check`), and the ledger held its submit twice more on top of
 memory's two holds. With two repeats we see no gain from adding the ledger, and a clear rise in cost, so it
 is off in our final setup.
+
+**Memory + ledger (without the tool).** Not better either. Runs compared: Memory + ledger 1–2 against All
+improvements 1–2 and Memory 1–2. It scored 101 and 91 (mean 96), below both, at a higher cost ($2.62 on
+average against $1.58 and $1.81). Most of the gap is in A: both apps ran all three ports in one process, so
+the re-check's kill of `:8001` stopped the whole server and every later A check got no answer (A 11/64 in
+both, the same fault as Tool 1). Without A it is still not better: B to E add up to 86 and 77, against 94 and
+85 for tool + memory and 91 and 97 for memory only. The agent did use the ledger (31 and 18 checks, 65 and 67
+rules closed), but run 1 spent 95% of the budget, and in run 2 the ledger held the submit twice on top of
+memory's three holds. So the tool, not the ledger, is the better partner for memory, and the final setup is
+tool + memory.
+
+| Component | All improvements 1 / 2 | Memory 1 / 2 | Memory + ledger 1 / 2 |
+| --- | --- | --- | --- |
+| A | 48 / 45 | 50 / 55 | 11 / 11 |
+| B | 31 / 21 | 27 / 32 | 29 / 31 |
+| C | 23 / 24 | 29 / 24 | 23 / 20 |
+| D | 18 / 17 | 14 / 20 | 11 / 14 |
+| E | 22 / 23 | 21 / 21 | 24 / 12 |
+| Total | 146 / 134 | 145 / 156 | 101 / 91 |
 
 | Component | All improvements 1 / 2 | All three 1 / 2 | Ledger only 1 / 2 |
 | --- | --- | --- | --- |

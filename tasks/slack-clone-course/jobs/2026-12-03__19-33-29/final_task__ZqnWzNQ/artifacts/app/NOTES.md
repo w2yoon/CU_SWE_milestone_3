@@ -1,0 +1,9 @@
+Implementation: stdlib Python SQLite service in /app/server.py; /app/start.sh launches HTTP nodes 8000/8001/8002, IRC 6667, and supervised local Redis 6379. /app/requirements.txt is present and empty because only stdlib is used.
+
+Verified REST: registration/login/me and validation; profiles; workspace creation/list/detail/members/settings; open and invite-only joining; roles including guest/admin; public/private channels; duplicate and topic validation; channel members/join/leave; archive/unarchive and 423 archived writes; messages, edits, deletes, threads, reactions, pins, search, read state, pagination and malformed cursor errors; DMs/idempotency; file upload/download; groups; invitations/listing/acceptance; slash topic/shrug; mentions.
+Verified real-time: WebSocket authentication, subscribe, cross-node fan-out, durable event IDs, masked browser frames, resume replay with resumed response; IRC PASS/registration numerics, JOIN/NAMES, PING/PONG, bad PASS 464, web-to-IRC PRIVMSG bridge, IRC-to-web message path.
+Verified resilience: concurrent auth stability; launcher restart recovery; Redis SIGKILL and automatic respawn while all HTTP nodes remain healthy.
+Verified UI: Chromium signup invalid/success auto-login, workspace/channel listing, channel creation and duplicate visible error, message posting/edit/delete persistence after reload, thread panel/replies, emoji picker reaction badge, logout/login, required selectors and button roles/colors.
+Latest explicit evidence: /tmp/ledger_evidence.py passed auth, workspace/channel/message validation, read state, pagination, pins/reactions, archives, DMs, search, profile, SPA hooks, and health 8000/8001/8002.
+Remaining caveat: some advanced ledger heuristics remain open despite real tests; no further broad rewrite should risk the working cluster.
+Verified latest slash archive/unarchive/invite command behavior and archived-write protection.
