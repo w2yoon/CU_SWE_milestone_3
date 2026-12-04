@@ -163,7 +163,7 @@ the final setup (memory + submit check, tool and ledger off). All other runs are
 
 Every run except one ended with the agent's own `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` (exit status
 `Submitted`). The exception is Memory + submit check 1, where the agent killed its own process (see its row).
-None was stopped by the cost or time limit. In every run, E.5 (UI flows) scored 0/8 and E.6 at most 1/9.
+None was stopped by the cost or time limit. In every run, E.5 (UI flows) scored at most 1/8 and E.6 at most 1/9.
 This is not only "sign-up never works": in 5 of the first 14 saved apps the page script has a JavaScript syntax
 error, so the whole UI is dead, while in at least 5 others sign-up through `auth-form` did store a token.
 Seoyoon's UI checks also use some selectors that `instruction.md` does not pin, so part of her UI failures
@@ -303,7 +303,7 @@ a gain nor a loss from the probe.
    cannot say how much of the gain each part gives. A closed rule is weak evidence: it means the rule was
    exercised and the expected token was printed, not that the behaviour is right. All three 1 closed all
    108 rules and still passed only 152/244 in our re-check. Like the tool, it also did not fix the browser
-   UI (E.5 0/8 in every run).
+   UI (E.5 at most 1/8 in every run).
 
 ### Improvement 4: submit check
 
