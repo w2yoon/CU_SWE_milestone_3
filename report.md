@@ -12,9 +12,12 @@ improvement is switched on by one flag in the `agent:` section of that yaml (`ap
 rendered prompt is the original prompt, character for character, and the agent code behaves exactly as
 before. Only the flags change between settings.
 
-Our final setup is Improvements 2 and 4, memory + submit check: `memory: true`, `submit_check: true`,
-`api_coverage_tool: false`, `contract_ledger: false`. It is the best of the combinations we ran (see
-Analysis). Improvement 1 (the tool as a command for the agent) and Improvement 3 (the contract ledger) did
+**Final setup: Improvements 2 and 4, memory + submit check** (`memory: true`, `submit_check: true`,
+`api_coverage_tool: false`, `contract_ledger: false`). This is the setting the README calls "All
+improvements": it is what the yaml in the repo runs and what staff replay. It is the best of the
+combinations we ran (see Analysis). We did not run all four flags together: the largest stack we ran (tool +
+memory + ledger, "All three" in the tables) scored below memory alone, so the final setup keeps only the two
+improvements that help together. Improvement 1 (the tool as a command for the agent) and Improvement 3 (the contract ledger) did
 not add anything on top of memory, so they are off in the final setup. The submit check runs Improvement 1's
 probes, so that code is still used. All code and tests stay in the repo.
 
@@ -134,7 +137,8 @@ Each group ran in its own container. "Check results" counts passed rules out of 
 
 **Final-setup runs for grading:** `2026-12-03__21-48-20` and `2026-12-03__21-50-27` (the two Memory + submit
 check rows, repeats 1 and 2; their `/spec` copies are `spec-copies/final-setup-1` and `final-setup-2`). They ran
-the final setup (memory + submit check, tool and ledger off). All other runs are comparison settings.
+the final setup (memory + submit check, tool and ledger off), our "All improvements" setting. All other runs,
+including the "All three" rows, are comparison settings.
 
 | Setting | Repeat | Job folder | Check results | Cost | Ran checks (times) | Submitted with failures? | Problems |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -425,7 +429,8 @@ and memory only (193). So the ledger is not a better partner for memory than the
 
 **Final-setup runs for grading:** `2026-12-03__21-48-20` and `2026-12-03__21-50-27` (the two Memory + submit
 check rows, repeats 1 and 2; their `/spec` copies are `spec-copies/final-setup-1` and `final-setup-2`). They ran
-the final setup (memory + submit check, tool and ledger off). All other runs are comparison settings.
+the final setup (memory + submit check, tool and ledger off), our "All improvements" setting. All other runs,
+including the "All three" rows, are comparison settings.
 
 - **Files changed or added** (everything is inside the repo):
   - `mini-swe-agent/src/minisweagent/tools/__init__.py` (new)
