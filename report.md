@@ -133,23 +133,16 @@ Each group ran in its own container. "Check results" counts passed rules out of 
 | Tool + memory, tool with `node --check` probe | 2 | `2026-12-03__18-53-00` | not re-checked (scored only in Seoyoon's checks, see Analysis) | $1.63 | 46 (7) | no failing probe (last `api-coverage` 121/121) | held twice by memory; submitted after about 31 min; after step 97 the new probe reported a JavaScript syntax error and the agent fixed it in the next step |
 
 Every run ended with the agent's own `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` (exit status `Submitted`).
-None was stopped by the cost or time limit. In every run, E.5 (UI flows) scored 0/8 and E.6 at most 1/9. A later look at the 14 saved apps (Seoyoon, a
-browser probe limited to hooks pinned in `instruction.md`) shows this should not be read as "sign-up never works":
-after sign-up through `auth-form` a token was stored in at least 5 apps (`15-57-21`, `16-09-31`, `16-28-38`,
-`13-49-11`, `13-57-15`). In 5 other apps (`15-49-41`, `16-07-36`, `16-30-41`, `04-03-33`, `14-27-03`) the page
-script has a JavaScript syntax error, so the whole UI is dead. Seoyoon's Milestone 2 UI checks also require
-selectors that `instruction.md` does not pin (for example `edit-message-btn`, `message-author`, `empty-channel`)
-and load the page only with `?token=`, so part of those UI failures come from the checks themselves. Whether the
-same holds for the 244-rule suite was not examined. Total cost: $7.62 for the 8 Nov 22 runs, $6.37 for the
-4 ledger runs and $3.40 for the 2 pilots. The 2 memory + ledger runs of Dec 3 cost $5.24 and the 2 `uiprobe` runs $3.54.
+None was stopped by the cost or time limit. In every run, E.5 (UI flows) scored 0/8 and E.6 at most 1/9.
+This is not only "sign-up never works": in 5 of the 14 saved apps the page script has a JavaScript syntax
+error, so the whole UI is dead, while in at least 5 others sign-up through `auth-form` did store a token.
+Seoyoon's UI checks also use some selectors that `instruction.md` does not pin, so part of her UI failures
+come from the checks. Total cost: $7.62 for the 8 Nov 22 runs, $6.37 for the 4 ledger runs, $3.40 for the
+2 pilots, and $5.24 (memory + ledger) and $3.54 (`uiprobe`) for the 4 Dec 3 runs.
 
-**Runs of Dec 3.** The two `uiprobe` rows are repeats of the final setup (`api_coverage_tool: true`,
-`memory: true`, `contract_ledger: false`) with one change to the tool: `api-coverage` also checks that the page's
-scripts parse (`node --check`), runs its page probes first, and no longer crashes when the IRC gateway hangs up
-early. The Nov 22 runs (and the Nov 29 runs) used `api-coverage` without the `node --check` probe. `/spec` held
-only the same `README.md` (`spec-copies/tool-memory-uiprobe-*`). The probe is **not** part of the submitted
-code: we reverted it after these runs, so the final setup is the code of the Nov 22 All improvements runs. The
-job folders of the two runs hold the copy of the agent code they used (`agent/mini-swe-agent-src/`).
+**Runs of Dec 3.** The two `uiprobe` rows are repeats of the final setup with one change to `api-coverage`:
+it also checks that the page's scripts parse (`node --check`). All other runs used the tool without this
+probe. We reverted it after these runs, so the submitted code is the code of the Nov 22 All improvements runs.
 
 ## 3. Analysis
 
