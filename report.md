@@ -194,8 +194,9 @@ Per setting (rules passed out of 244, mean of the 2 repeats):
 As a cross-check, Seoyoon's Milestone 2 checks for components A to E (a separate suite with a different
 number of rules) re-checked the same final apps the same way. They give
 the same main conclusions for the settings she scored: memory alone is above tool + memory, the tool alone
-is about at the baseline, and tool + memory is above the baseline and the tool. The submit-check runs were
-not scored in her suite.
+is about at the baseline, and tool + memory is above the baseline and the tool. In her suite, memory + submit check
+ties memory only (mean 193 each) and is above the other combinations; the check alone (mean 125.5) is above
+the baseline and the tool alone, and below the ledger alone and memory alone.
 
 | Setting | Jiahao's checks (244): repeat 1 / 2 (mean) | Seoyoon's checks: repeat 1 / 2 (mean) |
 | --- | --- | --- |
@@ -206,11 +207,11 @@ not scored in her suite.
 | Improvement 3 only (ledger) | 142 / 116 (129) | 173 / 159 (166) |
 | All three | 152 / 99 (125.5) | 192 / 144 (168) |
 | Memory + ledger (no tool, Dec 3) | 101 / 91 (96) | 168 / 177 (172.5) |
-| Improvement 4 only (submit check, Dec 3) | 101 / 99 (100) | not scored |
-| Memory + submit check (final setup, Dec 3) | 156 / 165 (160.5) | not scored |
+| Improvement 4 only (submit check, Dec 3) | 101 / 99 (100) | 99 / 152 (125.5) |
+| Memory + submit check (final setup, Dec 3) | 156 / 165 (160.5) | 178 / 208 (193) |
 | Tool + memory + `node --check` probe (Dec 3) | not re-checked | 171 / 169 (170) |
 
-The Dec 3 row compares with the tool + memory row (188 / 170, mean 179): in Seoyoon's checks the two new runs did
+The `node --check` row compares with the tool + memory row (188 / 170, mean 179): in Seoyoon's checks the two new runs did
 not pass more. Re-scoring the two earlier tool + memory apps on Dec 3 gave 187 and 171, so the re-check itself
 repeats to within 1. With two runs per side, and run-to-run spread as large as the difference, this shows neither
 a gain nor a loss from the probe.
@@ -383,9 +384,9 @@ gain, and the tool's value depends on the agent not treating a clean report as d
 
 **Adding the ledger.** No. Runs compared: All three 1–2 against Tool + memory 1–2. All three
 scored 152 and 99 (mean 125.5) against 146 and 134 (mean 140), and cost about 37% more ($2.16 against $1.58
-on average). All three 1 is one of our best runs (152, the only run with D 22/22), but All three 2 is our
-lowest non-pilot run that had memory (99, B 14/54 and D 6/22; its server stopped answering part-way through
-the re-check), so the spread inside the setting (53 rules) is larger
+on average). All three 1 is one of our best runs (152, the only run with D 22/22), but All three 2 is much
+weaker (99, B 14/54 and D 6/22; its server stopped answering part-way through the re-check), so the spread
+inside the setting (53 rules) is larger
 than the difference between the settings. In All three 2 the agent spent 66 of its 209 steps on its own
 checks (34 `api-coverage`, 32 `contract-ledger check`), and the ledger held its submit twice more on top of
 memory's two holds. With two repeats we see no gain from adding the ledger, and a clear rise in cost, so it
